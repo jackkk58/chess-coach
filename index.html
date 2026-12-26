@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Chess coach</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="A chess trainer in one app. Play Stockfish at six strengths while a coach explains mistakes, gives hints and names your opening. Learn 42 openings with lessons, challenges, quizzes and spaced review, then play on from any position. Solve tactics puzzles on forks, pins, discovered attacks and checkmates; your own mistakes become puzzles too, pasted PGN games get reviewed, and progress is tracked. A deep red table with gold accents. Also: chess tutor, opening trainer, game analysis.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="pieces.css">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="kn" viewBox="0 0 45 45"><path d="M13.500 34.500c.6-6.500 7.500-7.500 8.300-13-1.300 2.200-3.300 3.300-5.600 3.300l-4.300 3.400c-2 1.200-4.500-.8-3.700-3.200C9.500 21.500 11.700 15.500 16 12l.8-5 4 3.400C31 11.500 34.500 21 32.500 34.500zM10.500 39.500c0-3.400 1.600-5 4-5h16c2.400 0 4 1.600 4 5z"/></symbol></svg>
+<div class="art" aria-hidden="true"><svg><use href="#kn"/></svg></div>
+<header>
+  <h1><svg aria-hidden="true"><use href="#kn"/></svg>Chess coach</h1>
+  <nav aria-label="Sections">
+    <button data-tab="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M9 21c.5-5 1-7 1-9h4c0 2 .5 4 1 9M12 12a4 4 0 100-8 4 4 0 000 8z"/></svg>Play</button><button data-tab="openings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.600-5-2-9-2v14c4 0 7 .4 9 2 2-1.600 5-2 9-2V4c-4 0-7 .4-9 2zM12 6v14"/></svg>Openings <span id="odue"></span></button><button data-tab="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8z"/></svg>Practice <span id="due"></span></button><button data-tab="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5"/></svg>Review</button><button data-tab="progress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V12M10 20V5M16 20v-6M21 20H3"/></svg>Progress</button>
+  </nav>
+</header>
+<main>
+  <section id="left" aria-label="Chessboard">
+    <div id="boardwrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg><div id="promo" hidden></div></div>
+    <div id="nav">
+      <button id="first" aria-label="First move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5l-8 7 8 7"/></svg></button><button id="prev" aria-label="Previous move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-8 7 8 7"/></svg></button><button id="next" aria-label="Next move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l8 7-8 7"/></svg></button><button id="last" aria-label="Latest move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l8 7-8 7"/></svg></button>
+      <button id="flip" aria-label="Flip the board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"/></svg></button>
+    </div>
+  </section>
+  <section id="side">
+    <div id="coach" aria-live="polite"><h2 id="ctitle">Setting up the board</h2><p id="ctext"></p><div id="cbtns" class="row"></div></div>
+
+    <div class="tab" id="t-play">
+      <div class="row" id="gamebtns"><button id="hint">Hint</button><button id="undo">Take back</button><button id="fromhere" hidden>Play from here</button></div>
+      <div id="theory" hidden><p></p><button>Study this opening</button></div>
+      <svg id="graph" role="img" aria-label="Your winning chances through the game"></svg>
+      <div id="moves"></div>
+      <form id="newgame">
+        <h2>Set up a new game</h2>
+        <label>Opponent<select id="level"></select></label>
+        <label>You play<select id="colour"><option value="w">White</option><option value="b">Black</option><option value="r">Random</option></select></label>
+        <label class="wide">Opening to practise<select id="opening"><option value="">Any opening</option></select></label>
+        <button class="main">Start new game</button>
+        <label class="check"><input type="checkbox" id="pause" checked> Stop me after a mistake so I can try again</label>
+      </form>
+    </div>
+    <div class="tab" id="t-practice" hidden></div>
+    <form class="tab" id="t-import" hidden>
+      <h2>Review a game</h2>
+      <p>Paste any finished game. The coach checks each of your moves, explains the costly ones and turns them into puzzles.</p>
+      <label>Paste a game as PGN<textarea id="pgn" rows="8" placeholder="1. e4 e5 2. Nf3 Nc6 …" spellcheck="false"></textarea></label>
+      <p>On Chess.com or Lichess, open a finished game and use its share or export option to copy the PGN.</p>
+      <div class="row"><label>I played<select id="side2"><option value="w">White</option><option value="b">Black</option></select></label><button id="go" class="main">Review it</button></div>
+      <p id="perr" role="alert"></p>
+    </form>
+    <div class="tab" id="t-progress" hidden></div>
+
+    <form id="ask" hidden>
+      <h2>Ask Claude about this position</h2>
+      <div class="row" id="quick"><button type="button">What should my plan be?</button><button type="button">Explain the last move</button><button type="button">What am I missing?</button></div>
+      <div class="row"><input id="q" aria-label="Your question" placeholder="Why can’t I take the pawn?"><button class="main">Ask</button></div>
+      <p id="ans" aria-live="polite"></p>
+    </form>
+  </section>
+</main>
+<section id="openings" hidden></section>
+<footer>Move checking by <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (<a href="https://github.com/nmrugg/stockfish.js/blob/master/Copying.txt">GPLv3</a>), running on your device. Rules by <a href="https://github.com/jhlywa/chess.js">chess.js</a>. Pieces by Colin M.L. Burnett. Opening lines follow established theory, and a move marked wrong there may still be playable.</footer>
+<script type="module" src="app.js"></script>
+</body></html>

@@ -1,0 +1,374 @@
+import { Chess } from './chess.js';
+import { load, think, analyse, score, win } from './engine.js';
+import { judge, accuracy, mv, sanLine, NAME } from './coach.js';
+import { items, put, connect, synced } from './store.js';
+import * as op from './openings.js';
+import { PUZZLES } from './puzzles.js';
+import { show } from './board.js';
+const $ = i => document.getElementById(i), BLUE = '#1559b7', DARK = '#241013', START = new Chess().fen();
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+// t: how loosely it picks among its candidate moves, in centipawns. elo: Stockfish's own strength limit.
+const LEVELS = [['Beginner', { t: 170 }], ['Casual', { t: 65 }], ['Club player', { elo: 1400 }], ['Strong club player', { elo: 1900 }], ['Expert', { elo: 2400 }], ['Full strength', {}]];
+$('level').innerHTML = LEVELS.map(([n], i) => `<option value="${i}">${n}</option>`).join('');
+
+$('opening').innerHTML += [['w', 'As White'], ['b', 'As Black']].map(([s, t]) => `<optgroup label="${t}">${op.openings.filter(o => o.side === s).map(o => `<option value="${o.id}">${o.name}</option>`).join('')}</optgroup>`).join('');
+
+let g = { start: START, you: 'w', level: 0, moves: [], imported: false }, at = 0, tab = 'play', gen = 0, side = 'w', ready = false, hintStep = 0, paused = false, puz = null, sample = null, msg = null, asking = null, stalled = false;
+
+/* ---------- game ---------- */
+const fenAt = n => n ? g.moves[n - 1].after : g.start;
+const turn = f => f.split(' ')[1];
+const over = f => {
+  const c = new Chess(f);
+  if (c.isCheckmate()) return turn(f) === g.you ? 'lost' : 'won';
+  const key = x => x.split(' ').slice(0, 4).join(' '), same = [g.start, ...g.moves.map(m => m.after)].filter(x => key(x) === key(f)).length;
+  return c.isGameOver() || same > 2 ? 'draw' : null;
+};
+function add(uci) {
+  const c = new Chess(fenAt(g.moves.length)), m = c.move(mv(uci));
+  g.moves.push({ u: uci, san: m.san, before: m.before, after: m.after, by: m.color }); at = g.moves.length; hintStep = 0;
+}
+function save() { try { localStorage.setItem('chess-coach-game', JSON.stringify({ g, at })); } catch {} }
+const say = (t, x = '', btns = []) => { msg = { t, x, btns }; coach(); };
+function coach() {
+  $('ctitle').textContent = msg.t; $('ctext').textContent = msg.x;
+  $('cbtns').replaceChildren(...msg.btns.map(([l, f, main]) => { const b = document.createElement('button'); b.textContent = l; b.onclick = f; if (main) b.className = 'main'; return b; }));
+}
+const HEAD = { blunder: 'is a blunder', mistake: 'is a mistake', inaccuracy: 'is slightly off', good: 'is a good move', best: 'is the best move', book: 'is a book move' };
+const full = (r, san) => [`${san} ${HEAD[r.kind]}`, r.why + (r.loss >= 5 ? `\nBetter was ${r.bestSan}. ${r.idea || ''}` : '')];
+
+// A move from your opening library is not a mistake, even where the engine would choose something else.
+function inBook(m) {
+  const b = m.r && op.bookMove(m.before, m.san, m.by); if (!b) return;
+  m.r = { ...m.r, why: b.note + (m.r.loss >= 5 ? ` Stockfish likes ${m.r.bestSan} more, but this is a known idea in the ${b.names[0]}.` : ''), kind: 'book', loss: Math.min(m.r.loss, 4) };
+}
+function remember(m) {
+  const r = m.r; if (r.loss < 10) return;
+  let h = 7; for (const ch of m.before.split(' ').slice(0, 2).join('')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const id = 'm' + h.toString(36), old = items.get(id);
+  put({ id, type: 'mistake', fen: m.before, played: m.san, best: r.best, bestSan: r.bestSan, ok: r.ok, tag: r.tag, why: r.why, idea: r.idea || '', box: 0, due: 0, at: Date.now(), n: (old?.n || 0) + 1 });
+}
+function finish() {
+  const res = over(fenAt(g.moves.length)), rs = g.moves.filter(m => m.by === g.you && m.r).map(m => m.r), acc = accuracy(rs);
+  if (!g.saved && rs.length) { g.saved = true; put({ id: 'g' + Date.now().toString(36), type: 'game', at: Date.now(), acc, res, level: +g.level, slips: rs.filter(r => r.loss >= 10).length, moves: rs.length }); }
+  const slips = g.moves.map((m, i) => [m, i + 1]).filter(([m]) => m.by === g.you && m.r?.loss >= 10).sort((a, b) => b[0].r.loss - a[0].r.loss).slice(0, 3);
+  say(res === 'won' ? 'You won' : res === 'lost' ? 'You lost this one' : 'It’s a draw',
+    (acc === null ? '' : `Your accuracy was ${acc}%. `) + (slips.length ? 'These were the moves that cost you most. Look at each one, then practise them.' : 'You made no serious mistakes. Try a stronger opponent next.'),
+    [...slips.map(([m, i]) => [m.san, () => jump(i)]), ...(slips.length ? [['Practise them', () => { pset = 'mine'; open('practice'); }, true]] : [])]);
+}
+async function youMove(uci) {
+  const my = ++gen, still = () => my === gen; add(uci); const m = g.moves.at(-1); save();
+  say('Checking ' + m.san); render();
+  let r = await judge(m.before, uci, 600, still); if (!still()) return;
+  if (r) { m.r = r; inBook(m); r = m.r; remember(m); }
+  save();
+  if (over(m.after)) { render(); return finish(); }
+  if (r && r.loss >= 10 && $('pause').checked) {
+    paused = true;
+    say(`${m.san} ${HEAD[r.kind]}`, r.why + '\nCan you find something better?', [['Try again', takeBack, true], ['Show me the answer', () => { say(...full(r, m.san), [['Try again', takeBack, true], ['Play on', playOn]]); render([[r.best, BLUE]]); }], ['Play on', playOn]]);
+    return render(r.reply ? [[r.reply, DARK]] : []);
+  }
+  if (r) say(...full(r, m.san)); render(); bot();
+}
+function playOn() { paused = false; const r = g.moves.at(-1)?.r; at = g.moves.length; if (r) say(...full(r, g.moves.at(-1).san)); render(); bot(); }
+async function pickMove(f, level) {
+  const lv = LEVELS[level][1]; if (!lv.t) return (await think(f, { ms: 600, elo: lv.elo })).best;
+  const { lines } = await think(f, { n: 12, ms: 250, depth: 8 }), top = Math.max(...lines.map(score));
+  const w = lines.map(l => Math.exp(-(top - score(l)) / lv.t)); let x = Math.random() * w.reduce((a, b) => a + b, 0);
+  return lines[Math.max(0, w.findIndex(q => (x -= q) <= 0))].pv[0];
+}
+async function bot() {
+  const my = ++gen, f = fenAt(g.moves.length), t0 = Date.now(), known = g.open ? op.known_moves(f, g.open) : [];
+  const u = known.length ? new Chess(f).move(known[Math.random() * known.length | 0]).lan : await pickMove(f, g.level);
+  await new Promise(r => setTimeout(r, Math.max(0, 500 - (Date.now() - t0))));
+  if (my !== gen) return;
+  add(u); save(); render();
+  if (over(fenAt(at))) return finish();
+  if (msg.t === 'Your opponent is thinking') say('Your move', 'They played ' + g.moves.at(-1).san + '.');
+  if (g.moves.length === 1) say('Your move', `White opened with ${g.moves[0].san}.`);
+  analyse(fenAt(at), 600, () => my === gen); // think ahead while the player does
+}
+function takeBack() {
+  if (!g.moves.length) return; gen++; paused = false; hintStep = 0;
+  do g.moves.pop(); while (g.moves.length && turn(fenAt(g.moves.length)) !== g.you);
+  g.saved = false; at = g.moves.length; save(); say('Try again', 'Before you move, look at every check, capture and threat, for both sides.'); render();
+  if (turn(fenAt(at)) !== g.you) bot();
+}
+function theoryBox() {
+  const t = g.start === START && op.theory(g.moves.slice(0, at)), T = $('theory'); T.hidden = !t || !t.name; if (T.hidden) return;
+  const m = g.moves[t.left], no = m && (t.left >> 1) + 1 + (t.left % 2 ? '…' : '. '), us = t.usual.length > 1 ? `Known moves there are ${t.usual.slice(0, 3).join(', ')}.` : `The known move there is ${t.usual[0]}.`;
+  T.firstChild.textContent = `Opening: ${t.name}. ` + (!m ? 'Still following your library.' : !t.usual.length ? 'You reached the end of the line in your library.' : `${m.by === g.you ? 'You' : 'Your opponent'} left it with ${no}${m.san}. ${us}`);
+  T.lastChild.onclick = () => { open('openings'); op.study(t.id); };
+}
+function newGame(start = START, you) {
+  gen++; paused = false; hintStep = 0;
+  const c = you || $('colour').value; g = { start, you: c === 'r' ? (Math.random() < .5 ? 'w' : 'b') : c, level: +$('level').value, moves: [], imported: false };
+  const o = !you && op.openings.find(o => o.id === $('opening').value); if (o) { g.open = o.id; g.you = o.side; }
+  at = 0; side = g.you; save(); open('play'); greet();
+}
+function greet() {
+  if (!ready) return;
+  const f = fenAt(g.moves.length);
+  if (g.imported) return summary();
+  if (over(f)) return finish();
+  if (turn(f) !== g.you) { say('Your opponent is thinking', 'You have the ' + (g.you === 'w' ? 'white' : 'black') + ' pieces.'); return bot(); }
+  say('Your move', g.moves.length ? 'Picking up where you left off.' : g.open ? `Play the ${op.openings.find(o => o.id === g.open).name}. I’ll answer with moves from your lessons for as long as you follow them.` : 'Play a move and I’ll tell you what I think of it. In the opening, aim for the centre, bring out knights and bishops, and castle early.');
+  const my = gen; analyse(f, 600, () => my === gen);
+}
+$('newgame').onsubmit = e => { e.preventDefault(); newGame(); };
+$('undo').onclick = takeBack;
+$('fromhere').onclick = () => { const f = fenAt(at); newGame(f, turn(f)); };
+$('hint').onclick = async () => {
+  const f = fenAt(at), my = gen, a = await analyse(f, 600, () => my === gen); if (!a || my !== gen) return;
+  const u = a.lines[0].pv[0], p = new Chess(f).get(u.slice(0, 2)); hintStep++;
+  if (hintStep === 1) { say('Hint', `Look at your ${NAME[p.type]} on ${u.slice(0, 2)}. Where would it do the most? Press Hint again for the move.`); render([], u.slice(0, 2)); }
+  else { say('Hint: ' + sanLine(f, [u])[0], 'The engine expects: ' + sanLine(f, a.lines[0].pv, 5).join(' ')); render([[u, BLUE]]); }
+};
+
+/* ---------- moving through a game ---------- */
+function jump(n) {
+  if (tab !== 'play') return; at = Math.max(0, Math.min(g.moves.length, n)); const m = g.moves[at - 1], live = at === g.moves.length && !g.imported;
+  if (live && over(fenAt(at))) finish();
+  else if (live && paused) say(...full(m.r, m.san), [['Try again', takeBack, true], ['Play on', playOn]]);
+  else if (m?.r) say(...full(m.r, m.san), live || g.imported ? [] : [['Back to the game', () => jump(g.moves.length)]]);
+  else if (m) say(m.san, live ? 'Your move.' : 'Your opponent’s move.', live ? [] : g.imported ? [] : [['Back to the game', () => jump(g.moves.length)]]);
+  else if (g.imported) summary(); else say('Start of the game');
+  render(m?.r?.loss >= 5 ? [[m.r.best, BLUE]] : []);
+}
+$('first').onclick = () => jump(0); $('prev').onclick = () => jump(at - 1); $('next').onclick = () => jump(at + 1); $('last').onclick = () => jump(g.moves.length);
+$('flip').onclick = () => { side = side === 'w' ? 'b' : 'w'; render(); };
+addEventListener('keydown', e => { if (e.target.closest('input,textarea,select,#moves')) return; if (e.key === 'ArrowLeft') jump(at - 1); if (e.key === 'ArrowRight') jump(at + 1); });
+
+let keepArrows = [], keepLook;
+function render(arrows = [], look) {
+  keepArrows = arrows; keepLook = look;
+  const f = fenAt(at), m = g.moves[at - 1], live = at === g.moves.length && !g.imported;
+  if (tab === 'practice') { if (puz) show({ fen: puz.view || puz.fen, side: turn(puz.x.fen), last: puz.last, arrows, look, move: puz.busy || !(ready || puz.line) ? null : tryPuzzle }); }
+  else show({ fen: f, side, last: m && [m.u.slice(0, 2), m.u.slice(2, 4)], arrows, look, move: tab === 'play' && ready && live && !paused && turn(f) === g.you && !over(f) ? youMove : null });
+  $('nav').hidden = tab !== 'play';
+  const myTurn = ready && live && !paused && turn(f) === g.you && !over(f);
+  $('hint').hidden = $('undo').hidden = g.imported; $('hint').disabled = !myTurn; $('undo').disabled = !ready || !g.moves.some(x => x.by === g.you);
+  $('fromhere').hidden = !g.imported || !!over(f);
+  if (tab !== 'play') return;
+  const first = turn(g.start) === 'b' ? 1 : 0, no = +g.start.split(' ')[5], mark = { blunder: '??', mistake: '?', inaccuracy: '?!' };
+  let h = first && g.moves.length ? `<span>${no}</span><span></span>` : '';
+  g.moves.forEach((x, i) => { if ((i + first) % 2 === 0) h += `<span>${no + ((i + first) >> 1)}</span>`; h += `<button data-i="${i + 1}"${i + 1 === at ? ' aria-current="true"' : ''}>${esc(x.san)}${x.r && mark[x.r.kind] ? ` <b>${mark[x.r.kind]}</b>` : ''}</button>`; });
+  $('moves').innerHTML = h; const cur = $('moves').querySelector('[aria-current]'); if (cur) $('moves').scrollTop = cur.offsetTop - $('moves').offsetTop - 90;
+  graph(); theoryBox();
+}
+$('moves').onclick = e => { const b = e.target.closest('button'); if (b) jump(+b.dataset.i); };
+function graph() {
+  const s = $('graph'), P = g.moves.map((m, i) => m.r ? [i + 1, m.r.win] : null).filter(Boolean), H = 84; s.style.display = P.length < 2 ? 'none' : 'block'; const W = s.clientWidth; if (P.length < 2 || !W) return;
+  const n = g.moves.length, X = i => i / n * W, Y = w => 4 + (100 - w) / 100 * (H - 8), pts = P.map(([i, w]) => `${X(i)},${Y(w)}`).join(' ');
+  s.innerHTML = `<rect width="${W}" height="${H}" rx="6" fill="var(--soft)"/><polygon points="${X(P[0][0])},${H} ${pts} ${X(P.at(-1)[0])},${H}" fill="var(--dk)" opacity=".55"/><line x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="var(--mute)" stroke-dasharray="3 4"/><line x1="${X(at)}" x2="${X(at)}" y2="${H}" stroke="var(--blue)" stroke-width="2"/><text x="8" y="18" font-size="13" fill="var(--ink)">Your winning chances</text>`;
+}
+$('graph').onclick = e => { const b = $('graph').getBoundingClientRect(); jump(Math.round((e.clientX - b.left) / b.width * g.moves.length)); };
+const ro = new ResizeObserver(() => { if (tab === 'play') graph(); }); ro.observe($('side'));
+
+/* ---------- review a pasted game ---------- */
+function summary() {
+  const rs = g.moves.filter(m => m.by === g.you && m.r), slips = rs.filter(m => m.r.loss >= 10).sort((a, b) => b.r.loss - a.r.loss).slice(0, 4);
+  say(rs.length ? `Accuracy ${accuracy(rs.map(m => m.r))}%` : 'No moves to review', slips.length ? 'Your costliest moves are below. They are in Practice now too.' : 'No serious mistakes found in your moves.', [...slips.map(m => [m.san, () => jump(g.moves.indexOf(m) + 1)]), ...(slips.length ? [['Practise them', () => { pset = 'mine'; open('practice'); }, true]] : [])]);
+}
+$('t-import').onsubmit = async e => {
+  e.preventDefault(); $('perr').textContent = '';
+  const c = new Chess(); try { c.loadPgn($('pgn').value.trim()); } catch { $('perr').textContent = 'That PGN can’t be read. Check that you copied the whole game, including the move numbers.'; return; }
+  const h = c.history({ verbose: true }); if (!h.length) { $('perr').textContent = 'There are no moves in that text.'; return; }
+  if (!ready) { $('perr').textContent = 'The engine is still loading. Try again in a moment.'; return; }
+  const my = ++gen, still = () => my === gen, you = $('side2').value; paused = false;
+  const ng = { start: h[0].before, you, level: 0, imported: true, moves: h.map(m => ({ u: m.lan, san: m.san, before: m.before, after: m.after, by: m.color })) };
+  g = ng; side = you; at = 0; open('play');
+  const mineM = ng.moves.filter(m => m.by === you);
+  for (let i = 0; i < mineM.length; i++) {
+    say('Reviewing your game', `Move ${i + 1} of ${mineM.length}`);
+    const r = await judge(mineM[i].before, mineM[i].u, 300, still); if (!still()) return;
+    if (r) { mineM[i].r = r; inBook(mineM[i]); remember(mineM[i]); } at = ng.moves.indexOf(mineM[i]) + 1; render();
+  }
+  save(); const rs = mineM.filter(m => m.r).map(m => m.r);
+  if (rs.length) put({ id: 'g' + Date.now().toString(36), type: 'game', imported: true, at: Date.now(), acc: accuracy(rs), slips: rs.filter(r => r.loss >= 10).length, moves: rs.length });
+  at = 0; summary(); render();
+};
+
+/* ---------- practice: tactics puzzles and your own mistakes ---------- */
+const THEMES = [
+  ['free', 'Free pieces', 'Before every move, ask which enemy pieces nobody is guarding. If one of yours can take it, count what they can take back.'],
+  ['mate1', 'Checkmate in 1', 'Look at every check. For each one, ask whether the king can move, whether anything can block and whether the piece can be taken.'],
+  ['back', 'Back-rank mates', 'A king tucked behind its own pawns has no way off the last row. Look for a rook or queen that can land there.'],
+  ['fork', 'Forks', 'One piece attacks two things at once. Knights are the best at it, so look for squares where one hits the king and something else.'],
+  ['pin', 'Pins and skewers', 'Look for two enemy pieces on one line. In a pin the front piece can’t safely move. In a skewer it must move, and the one behind falls.'],
+  ['disc', 'Discovered attacks', 'Find your bishop, rook or queen with one of your own pieces in its way. Moving that piece with a threat makes two threats at once.'],
+  ['mate2', 'Checkmate in 2', 'Start with checks, because they leave the fewest replies. Work out the king’s only answer, then look for the mate.'],
+  ['mate3', 'Checkmate in 3', 'Checks and captures first, one forced reply at a time. Follow the king and take away its last squares.'],
+];
+const LEVEL_NAMES = ['All levels', 'Easy', 'Medium', 'Hard'];
+let pset = null, plevel = 0, streak = 0;
+try { pset = localStorage.getItem('chess-coach-pset'); plevel = +localStorage.getItem('chess-coach-plevel') || 0; } catch {}
+if (!['mix', 'mine', ...THEMES.map(t => t[0])].includes(pset)) pset = null;
+const mistakes = () => [...items.values()].filter(x => x.type === 'mistake' && !x.starter);
+const row = p => items.get('t' + p.id);
+const tactics = (k, v = 0) => PUZZLES.filter(p => (k === 'mix' || p.k === k) && (!v || p.lev === v));
+const isDue = x => x && x.due <= Date.now();
+function pickPuzzle(any) {
+  const not = x => x.id !== puz?.x.id;
+  if (pset === 'mine') { const all = mistakes().sort((a, b) => a.due - b.due || b.at - a.at), d = all.filter(isDue), l = d.length ? d : any ? all : []; return l.find(not) || l[0]; }
+  const all = tactics(pset, plevel), again = all.filter(p => isDue(row(p))).filter(not), fresh = all.filter(p => !row(p)).filter(not).sort((a, b) => a.lev - b.lev || (a.id < b.id ? -1 : 1));
+  // Mostly new puzzles, with old ones that are due mixed in
+  if (again.length && (!fresh.length || Math.random() < .4)) return again.sort((a, b) => row(a).due - row(b).due)[0];
+  return fresh[0] || (any ? all.filter(not)[Math.random() * (all.length - 1) | 0] || all[0] : null);
+}
+function nextPuzzle(any) {
+  gen++; pset ??= mistakes().some(isDue) ? 'mine' : 'mix'; const x = pickPuzzle(any); puz = null;
+  if (!x) {
+    const none = pset === 'mine' ? !mistakes().length : !tactics(pset, plevel).length;
+    say(none ? 'Nothing here yet' : 'All caught up', none ? (pset === 'mine' ? 'Play or review a game, and your mistakes will turn into puzzles here.' : 'There are no puzzles of this kind at this level. Choose another level.') : 'Nothing is due here right now. Puzzles you miss come back after ten minutes. Solved ones return after a day, then three, then a week, so the patterns stick.',
+      [...(none ? [] : [['Practise anyway', () => nextPuzzle(true)]]), pset === 'mix' ? ['Play a game', () => open('play'), true] : ['Mixed puzzles', () => choose('mix'), true]]);
+    show({ fen: START, side: 'w' }); return lists();
+  }
+  puz = { x, fen: x.fen, i: 0, line: x.line?.split(' '), last: x.last && [x.last.slice(0, 2), x.last.slice(2)] };
+  prompt(); render(); lists();
+}
+const goal = () => { const n = puz.x.k?.match(/mate(\d)/)?.[1] || (puz.x.k === 'back' ? (puz.line.length + 1) / 2 : 0); return n ? n - puz.i / 2 : 0; };
+function prompt(lead = '') {
+  const x = puz.x, w = turn(puz.fen) === 'w' ? 'White' : 'Black', n = goal();
+  const task = !x.line ? `You played ${x.played} here. Find a better move.` : pset === 'mix' && !lead ? (n ? `Checkmate in ${n}.` : 'Find the move that wins material.') : n ? `Checkmate in ${n}.` : 'Find the winning move.';
+  say(lead || w + ' to move', task, [['Hint', hintPuzzle], ['Show me', showPuzzle]]);
+}
+async function best() { if (puz.line) return puz.line[puz.i]; const my = gen, a = await analyse(puz.fen, 600); return my === gen && a ? a.lines[0].pv[0] : null; }
+async function hintPuzzle() {
+  const u = await best(); if (!u) return; puz.helped = true; const t = THEMES.find(t => t[0] === puz.x.k);
+  say('Hint', `Look at your ${NAME[new Chess(puz.fen).get(u.slice(0, 2)).type]} on ${u.slice(0, 2)}.${t ? ' The idea: ' + t[1].toLowerCase() + '.' : ''}`, [['Show me', showPuzzle]]); render([], u.slice(0, 2));
+}
+async function showPuzzle() {
+  const u = await best(); if (!u) return; grade(false); puz.busy = true; puz.view = puz.fen; const line = puz.line ? sanLine(puz.fen, puz.line.slice(puz.i)) : sanLine(puz.fen, (await analyse(puz.fen, 600)).lines[0].pv, 5);
+  say('The move is ' + line[0], (puz.x.note && !puz.i ? puz.x.note + ' ' : '') + (line.length > 1 ? 'The line runs: ' + line.join(' ') : ''), [['Next', () => nextPuzzle(true), true]]); render([[u, BLUE]]);
+}
+function grade(good) {
+  if (puz.graded) return; puz.graded = true; const clean = good && !puz.helped; streak = clean ? streak + 1 : 0;
+  const x = puz.x, old = x.line ? row(x) || { id: 't' + x.id, type: 'tactic', k: x.k } : x, { unsent, ...o } = old, box = clean ? Math.min(3, (o.box || 0) + 1) : 0;
+  put({ ...o, box, due: Date.now() + (good ? [1, 1, 3, 7][box] * 864e5 : 6e5), tries: (o.tries || 0) + 1, solved: (o.solved || 0) + (clean ? 1 : 0) });
+}
+function solved(m, text) {
+  grade(true); say(puz.x.line && streak > 2 ? `Solved, ${streak} in a row` : `${m.san} is right`, text, [['Next', () => nextPuzzle(true), true]]); render();
+}
+async function tryPuzzle(u) {
+  const my = ++gen, still = () => my === gen, p = puz, x = p.x, m = new Chess(p.fen).move(mv(u)), n = goal(), mated = new Chess(m.after).isCheckmate();
+  p.view = m.after; p.busy = true; p.last = [m.from, m.to];
+  const carryOn = async () => { // the opponent answers and the puzzle goes on
+    say('Good', 'Now wait for the reply.'); render(); await new Promise(r => setTimeout(r, 550)); if (!still()) return;
+    const r = new Chess(m.after).move(mv(p.line[p.i + 1])); p.i += 2; p.fen = r.after; p.view = null; p.busy = false; p.last = [r.from, r.to]; prompt(`They played ${r.san}`); render();
+  };
+  if (p.line && (mated || u === p.line[p.i])) return mated || p.i >= p.line.length - 1 ? solved(m, x.note) : carryOn();
+  if (!ready) { p.view = null; p.busy = false; say('One moment', 'The engine is still loading. Try that move again shortly.', [['Show me', showPuzzle]]); return render(); }
+  say('Checking ' + m.san); render();
+  const r = await judge(p.fen, u, 600, still); if (!still() || !r) return;
+  const again = (t, text) => { say(t, text, [['Try again', () => { p.view = null; p.busy = false; p.last = null; prompt('Try again'); render(); }, true], ['Show me', showPuzzle]]); };
+  if (n) {
+    const b = new Chess(m.after).isGameOver() ? null : (await analyse(m.after, 600, still)); if (!still()) return; const d = b?.lines[0].mate;
+    if (d < 0 && -d <= n - 1) { p.line = [...p.line.slice(0, p.i), u, ...b.lines[0].pv]; return carryOn(); }
+    if (r.loss < 5) { again(`${m.san} wins too`, `But there is a quicker way: checkmate in ${n}.`); return render(); }
+  } else if (r.loss < 5) return solved(m, x.line && u !== p.line[p.i] ? 'Not the main solution, but just as good. ' + r.why : r.why);
+  grade(false); again(`Not ${m.san}`, r.tag.startsWith('Missed') || r.why.includes(r.bestSan) ? 'There is something much better here. Look at checks first, then captures, then threats.' : r.why); render(r.reply ? [[r.reply, DARK]] : []);
+}
+function choose(k, v = plevel) {
+  pset = k; plevel = v; try { localStorage.setItem('chess-coach-pset', k); localStorage.setItem('chess-coach-plevel', v); } catch {}
+  puz = null; nextPuzzle();
+}
+const won = k => tactics(k).filter(p => row(p)?.solved).length;
+function practicePanel(O) {
+  const foc = document.activeElement?.closest?.('#t-practice') && document.activeElement.dataset, ms = mistakes(), tip = THEMES.find(t => t[0] === pset);
+  const card = (k, name, done, all) => `<button data-set="${k}" aria-pressed="${k === pset}"><b>${name}</b><span>${done} of ${all}</span><i style="--w:${all ? done / all * 100 : 0}%"></i></button>`;
+  $('t-practice').innerHTML = (tip ? `<div class="tip"><h2>How to spot them</h2><p>${tip[2]}</p></div>` : '')
+    + `<div class="sets">${card('mix', 'Mixed puzzles', won('mix'), PUZZLES.length)}${card('mine', 'Your mistakes', ms.filter(x => x.solved || x.box).length, ms.length)}${THEMES.map(([k, n]) => card(k, n, won(k), tactics(k).length)).join('')}</div>`
+    + (pset === 'mine' ? '' : `<div class="row levels" role="group" aria-label="Difficulty">${LEVEL_NAMES.map((n, i) => `<button data-lv="${i}" aria-pressed="${i === plevel}">${n}</button>`).join('')}</div>`)
+    + (O.due ? `<p>${O.due === 1 ? 'One opening line is' : O.due + ' opening lines are'} due for review. <button data-due>Review openings</button></p>` : '');
+  if (foc) $('t-practice').querySelector(foc.set ? `[data-set=${foc.set}]` : foc.lv ? `[data-lv="${foc.lv}"]` : 'nothing')?.focus({ preventScroll: true });
+}
+function lists() {
+  const n = mistakes().filter(isDue).length + PUZZLES.filter(p => isDue(row(p))).length; $('due').textContent = n ? `(${n})` : '';
+  const ms = mistakes(), gs = [...items.values()].filter(x => x.type === 'game').sort((a, b) => a.at - b.at);
+  const O = op.stats(); $('odue').textContent = O.due ? `(${O.due})` : '';
+  practicePanel(O);
+  const tags = {}; ms.forEach(x => tags[x.tag] = (tags[x.tag] || 0) + (x.n || 1)); const T = Object.entries(tags).sort((a, b) => b[1] - a[1]), mx = T[0]?.[1];
+  const last = gs.slice(-10), avg = last.length ? Math.round(last.reduce((s, x) => s + x.acc, 0) / last.length) + '%' : '–';
+  $('t-progress').innerHTML = `<h2>Your progress</h2><div class="nums"><div><b>${gs.length}</b>games checked</div><div><b>${avg}</b>accuracy, last 10</div><div><b>${ms.filter(x => x.box).length}</b>mistakes solved</div><div><b>${won('mix')}</b>puzzles solved</div></div><div class="col">`
+    + (T.length ? `<div class="pan"><h2>What goes wrong most</h2>${T.map(([t, k]) => `<div class="bar"><span>${esc(t)}</span><i style="--w:${+k / mx * 100}%"></i><span>${+k}</span></div>`).join('')}</div>` : '<div class="pan"><h2>What goes wrong most</h2><p>Finish a game and this will show your accuracy and the kinds of mistake you make most.</p><button class="main" data-go="play">Play a game</button></div>')
+    + (last.length > 1 ? `<div class="pan"><h2>Accuracy by game</h2>${last.map(x => `<div class="bar"><span>${new Date(x.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}${x.imported ? ', reviewed' : ''}</span><i style="--w:${+x.acc}%"></i><span>${+x.acc}</span></div>`).join('')}</div>` : '')
+    + `<div class="pan"><h2>Openings ${O.mastery}% mastered</h2>${O.top.map(([n, k]) => `<div class="bar"><span>${esc(n)}</span><i style="--w:${k}%"></i><span>${k}%</span></div>`).join('') || '<p>Finish a lesson in Openings to start your score.</p><button class="main" data-go="openings">Choose an opening</button>'}</div>` + '</div><div class="col">'
+    + `<div class="pan"><h2>Tactics solved: ${won('mix')} of ${PUZZLES.length}</h2>${THEMES.map(([k, n]) => [n, won(k), tactics(k).length]).map(([n, a, b]) => `<div class="bar"><span>${n}</span><i style="--w:${a / b * 100}%"></i><span>${a} of ${b}</span></div>`).join('')}</div>` + '</div>';
+}
+
+$('t-progress').onclick = e => { const b = e.target.closest('[data-go]'); if (b) open(b.dataset.go); };
+$('t-practice').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.set) choose(b.dataset.set); else if (b.dataset.lv) choose(pset, +b.dataset.lv); else { open('openings'); op.reviewDue(); }
+};
+
+/* ---------- openings ---------- */
+op.hooks.judge = (f, u) => ready ? judge(f, u, 500).catch(() => null) : Promise.resolve(null);
+op.hooks.reply = f => ready ? pickMove(f, +$('level').value).catch(() => null) : Promise.resolve(null);
+op.hooks.play = (ucis, you, id) => {
+  gen++; paused = false; g = { start: START, you, level: +$('level').value, moves: [], imported: false, open: id }; ucis.forEach(add);
+  at = g.moves.length; side = you; save(); open('play'); greet(); if (turn(fenAt(at)) === you && !over(fenAt(at))) say('Your move', 'Carry on from here. I’ll check every move.');
+};
+// Opening progress is one saved row, sent a moment after it changes and only once the saved copy has been read.
+let sendT, lastSeen;
+function sync() {
+  if (!synced) return; const row = items.get('openings');
+  if (row && row.data !== lastSeen) { lastSeen = row.data; if (row.data !== op.progress()) op.merge(row.data); }
+  clearTimeout(sendT); sendT = setTimeout(() => { const d = op.progress(); if (d !== items.get('openings')?.data) { lastSeen = d; put({ id: 'openings', type: 'openings', data: d }); } }, 1200);
+}
+op.hooks.saved = () => { clearTimeout(sendT); sendT = setTimeout(() => { lists(); sync(); }, 300); };
+
+/* ---------- ask Claude ---------- */
+async function ask(q) {
+  if (!sample || !q.trim()) return; asking?.abort(); const ac = asking = new AbortController(), out = $('ans'); out.textContent = 'Thinking…';
+  const pr = tab === 'practice' && puz, f = pr ? puz.fen : fenAt(at), me = pr ? turn(f) : g.you, m = !pr && g.moves[at - 1];
+  try {
+    const a = ready && !new Chess(f).isGameOver() ? await analyse(f, 600) : null;
+    const top = [...items.values()].filter(x => x.type === 'mistake' && x.tag).map(x => x.tag).slice(-20);
+    const r = await sample(`You are a friendly chess coach for an improving player. Answer in at most 120 words of plain text, no Markdown. Give the reason and one habit or thing to look for. Trust the engine lines below over your own calculation, and don't claim tactics that they or the board don't support.
+Player has ${me === 'w' ? 'White' : 'Black'}. Position (FEN): ${f}
+Board:\n${new Chess(f).ascii()}
+Moves so far: ${pr ? 'practice puzzle' : g.moves.slice(0, at).map(x => x.san).join(' ') || 'none'}
+${!pr && g.start === START && op.theory(g.moves.slice(0, at))?.name ? 'Opening: ' + op.theory(g.moves.slice(0, at)).name + '\n' : ''}Side to move: ${turn(f) === 'w' ? 'White' : 'Black'}. Engine's best lines for the side to move: ${a ? a.lines.map(l => `${sanLine(f, l.pv).join(' ')} (${l.mate !== undefined ? 'mate in ' + l.mate : (l.cp / 100).toFixed(1)})`).join(' | ') : 'none'}
+${m ? `Last move: ${m.san} by ${m.by === me ? 'the player' : 'the opponent'}. ${m.r ? `Verdict: ${m.r.kind}. ${m.r.why} Best was ${m.r.bestSan}.` : ''}` : ''}
+Player's recent kinds of mistake: ${top.join(', ') || 'unknown'}
+Question: ${q}${pr ? '\nThis is a puzzle they are still solving, about ' + (THEMES.find(t => t[0] === puz.x.k)?.[1] || 'finding a better move') + ': guide them without naming the move, unless they ask for it.' : ''}`, { signal: ac.signal, cache: false, onText: ({ text }) => { if (asking === ac) out.textContent = text; } });
+    if (asking === ac) out.textContent = r.text;
+  } catch (e) { if (asking !== ac) return; if (e?.code === 'not_granted') { $('ask').hidden = true; sample = null; } else out.textContent = e?.code === 'rate_limited' ? 'You’ve asked a lot just now. Wait a minute, then ask again.' : 'No answer came back. Try asking again.'; }
+}
+$('ask').onsubmit = e => { e.preventDefault(); ask($('q').value); };
+$('quick').onclick = e => { const b = e.target.closest('button'); if (b) { $('q').value = b.textContent; ask(b.textContent); } };
+
+/* ---------- tabs and start ---------- */
+function open(t) {
+  const from = tab; tab = t;
+  document.querySelectorAll('nav button').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  document.querySelectorAll('.tab').forEach(x => x.hidden = x.id !== 't-' + t);
+  document.querySelector('main').hidden = t === 'openings'; document.querySelector('main').dataset.tab = t; if (from !== t) scrollTo(0, 0); $('openings').hidden = t !== 'openings';
+  $('coach').hidden = t === 'import' || t === 'progress' || t === 'openings'; $('ask').hidden = !sample || $('coach').hidden;
+  lists(); if (t === 'practice') { gen++; stalled = true; if (from !== t) nextPuzzle(); } else render();
+}
+document.querySelector('nav').onclick = e => {
+  const t = e.target.closest('button')?.dataset.tab; if (!t || t === tab) return; const from = tab; open(t); scrollTo(0, 0);
+  if (t === 'play') { if (stalled || from === 'practice' || !msg) { stalled = false; const m = g.moves.at(-1); if (paused) jump(g.moves.length); else { at = g.moves.length; render(); if (m?.by === g.you && !over(m.after) && !g.imported) bot(); greetQuiet(); } } }
+};
+function greetQuiet() { if (g.imported) summary(); else if (over(fenAt(at))) finish(); else say(turn(fenAt(at)) === g.you ? 'Your move' : 'Your opponent is thinking'); }
+
+for (const i of ['level', 'colour', 'opening', 'pause', 'side2']) { const e = $(i), k = 'chess-coach-' + i, p = e.type === 'checkbox' ? 'checked' : 'value'; try { const s = JSON.parse(localStorage.getItem(k)); if (s !== null) e[p] = s; } catch {} e.addEventListener('change', () => { try { localStorage.setItem(k, JSON.stringify(e[p])); } catch {} }); }
+
+function start(d) {
+  let s = d?.g ? d : null; if (!s) try { s = JSON.parse(localStorage.getItem('chess-coach-game')); } catch {}
+  if (s?.g?.moves) { g = s.g; at = g.moves.length; side = g.you; const m = g.moves.at(-1); paused = !g.imported && m?.by === g.you && m.r?.loss >= 10 && $('pause').checked && !over(m.after); }
+  if (d?.pgn) $('pgn').value = d.pgn; if (d?.q) $('q').value = d.q;
+  say('Setting up the board', 'Loading the chess engine…'); op.start(d?.op); open(d?.tab || 'play');
+  connect(() => { lists(); sync(); });
+  load(n => { if (!ready) $('ctext').textContent = `Loading the chess engine: ${(n / 1048576).toFixed(1)} MB`; }).then(() => {
+    ready = true;
+    if (tab === 'practice') { puz = null; nextPuzzle(); } else if (tab === 'openings' && msg.t !== 'Setting up the board') render(); else if (paused) jump(at); else { greet(); render(); }
+  }).catch(() => say('The engine didn’t start', 'Reload the page to try again. If it keeps failing, try another browser.'));
+  window.claude?.use('sample').then(x => { sample = x; if (x && !$('coach').hidden) $('ask').hidden = false; }).catch(() => {});
+}
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ g, tab, op: op.snapshot(), pgn: $('pgn').value, q: $('q').value }));
+if (hot?.ready) hot.ready(start); else start(hot?.data);
