@@ -8,10 +8,8 @@ Play Stockfish with a coach that explains your mistakes, learn 42 openings and s
 
 1. Create a new **public** repository on GitHub.
 2. Choose **Add file > Upload files**, drag in everything from this folder (including the `engine` and `fonts` folders) and commit.
-3. Open **Settings > Pages**. Under **Build and deployment**, pick **Deploy from a branch**, then the `main` branch and `/ (root)`, and save.
+3. Open **Settings > Pages**. Under **Build and deployment**, pick **GitHub Actions**. The workflow in `.github/workflows/pages.yml` publishes the site whenever `main` changes.
 4. After a minute or two the site address appears on that same page.
-
-The site asks search engines not to list it. To allow that, delete the `robots` line near the top of `index.html`.
 
 To try it on your own computer, run `python3 -m http.server` in this folder and open http://localhost:8000. Opening `index.html` by double-clicking will not work.
 
