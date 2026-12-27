@@ -352,7 +352,7 @@ view(me===null?'plan':'study');
 root.querySelector('.top nav').onclick=e=>{const b=e.target.closest('[data-to]');if(b)view(b.dataset.to)};
 $('playon').onclick=()=>hooks.play((H?H.m:L.m).slice(0,ply).map(uci),side,O.id);
 const fenKey=f=>{const [b,t,c]=f.split(' ');return b.replace(/\//g,'').replace(/\d/g,n=>'.'.repeat(n))+t+(c==='-'?'':c)};
-export const openings=OPS.map(o=>({id:o.id,name:o.n,side:o.side}));
+export const openings=OPS.map(o=>({id:o.id,name:o.n,side:o.side,main:o.lines[0].mv.map(m=>m[0]),intro:Math.max(2,SHOW[o.id])}));
 export const known_moves=(f,id)=>[...(notes.get(fenKey(f))||[])].filter(([,a])=>!id||a.some(x=>x.o.id===id)).map(([san])=>san);
 // The note for a book move played by the side that the opening belongs to.
 export const bookMove=(f,san,by)=>{const a=notes.get(fenKey(f))?.get(san)?.filter(x=>x.o.side===by);return a?.length?{note:a[0].note,names:[...new Set(a.map(x=>x.o.n))]}:null};

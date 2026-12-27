@@ -12,9 +12,22 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const LEVELS = [['Beginner', { t: 170 }], ['Casual', { t: 65 }], ['Club player', { elo: 1400 }], ['Strong club player', { elo: 1900 }], ['Expert', { elo: 2400 }], ['Full strength', {}]];
 $('level').innerHTML = LEVELS.map(([n], i) => `<option value="${i}">${n}</option>`).join('');
 
-$('opening').innerHTML += [['w', 'As White'], ['b', 'As Black']].map(([s, t]) => `<optgroup label="${t}">${op.openings.filter(o => o.side === s).map(o => `<option value="${o.id}">${o.name}</option>`).join('')}</optgroup>`).join('');
+// The opening list follows two choices: your colour, and whether the opening is yours or the AI's.
+const opening = id => op.openings.find(o => o.id === id), flipSide = c => c === 'w' ? 'b' : 'w';
+const numbered = (sans, n) => sans.slice(0, n).map((x, i) => (i % 2 ? '' : (i >> 1) + 1 + '. ') + x).join(' ');
+function openList() {
+  const c = $('colour').value, ai = $('who').value === 'ai', was = $('opening').value, want = c === 'r' ? null : ai ? flipSide(c) : c;
+  $('opening').innerHTML = `<option value="">${ai ? 'Any opening (let the AI decide)' : 'Any opening'}</option>` + ['w', 'b'].filter(x => !want || x === want).map(x => {
+    const list = op.openings.filter(o => o.side === x).map(o => `<option value="${o.id}">${o.name}</option>`).join(''); return want ? list : `<optgroup label="Played by ${x === 'w' ? 'White' : 'Black'}">${list}</optgroup>`; }).join('');
+  $('opening').value = was; if ($('opening').selectedIndex < 0) $('opening').value = ''; openNote();
+}
+function openNote() {
+  const o = opening($('opening').value), ai = $('who').value === 'ai'; $('openL').textContent = ai ? 'The AI’s opening' : 'Your opening';
+  $('openT').textContent = !o ? '' : `Usual moves: ${numbered(o.main, o.intro)}.` + ($('colour').value === 'r' ? ` You’ll have ${(ai ? flipSide(o.side) : o.side) === 'w' ? 'White' : 'Black'}.` : '');
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === $(b.parentNode.dataset.for).value));
+}
 
-let g = { start: START, you: 'w', level: 0, moves: [], imported: false }, at = 0, tab = 'play', gen = 0, side = 'w', ready = false, hintStep = 0, paused = false, puz = null, sample = null, msg = null, asking = null, stalled = false;
+let g = { start: START, you: 'w', level: 0, moves: [], imported: false }, at = 0, tab = 'play', gen = 0, side = 'w', ready = false, hintStep = 0, paused = false, puz = null, sample = null, msg = null, asking = null, stalled = false, setup = null;
 
 /* ---------- game ---------- */
 const fenAt = n => n ? g.moves[n - 1].after : g.start;
@@ -63,7 +76,7 @@ async function youMove(uci) {
   let r = await judge(m.before, uci, 600, still); if (!still()) return;
   if (r) { m.r = r; inBook(m); r = m.r; remember(m); }
   save();
-  if (over(m.after)) { render(); return finish(); }
+  if (over(m.after)) { setup = null; render(); return finish(); }
   if (r && r.loss >= 10 && $('pause').checked) {
     paused = true;
     say(`${m.san} ${HEAD[r.kind]}`, r.why + '\nCan you find something better?', [['Try again', takeBack, true], ['Show me the answer', () => { say(...full(r, m.san), [['Try again', takeBack, true], ['Play on', playOn]]); render([[r.best, BLUE]]); }], ['Play on', playOn]]);
@@ -78,15 +91,25 @@ async function pickMove(f, level) {
   const w = lines.map(l => Math.exp(-(top - score(l)) / lv.t)); let x = Math.random() * w.reduce((a, b) => a + b, 0);
   return lines[Math.max(0, w.findIndex(q => (x -= q) <= 0))].pv[0];
 }
+// The next move of the chosen opening. If you leave its lines, the AI still heads for its usual setup while that is sound.
+async function openingMove(f) {
+  if (!g.open) return null; const c = new Chess(f), known = op.known_moves(f, g.open);
+  if (known.length) return c.move(known[Math.random() * known.length | 0]).lan;
+  if (!g.ai || g.start !== START || g.moves.length > 15) return null;
+  const me = turn(f), done = g.moves.filter(m => m.by === me).map(m => m.san), next = opening(g.open).main.find((x, i) => (i % 2 ? 'b' : 'w') === me && !done.includes(x));
+  const m = next && c.moves({ verbose: true }).find(m => m.san === next); if (!m) return null;
+  const { lines } = await think(f, { n: 12, ms: 300, depth: 9 }), l = lines.find(l => l.pv[0] === m.lan);
+  return l && score(l) >= Math.max(...lines.map(score)) - 45 ? m.lan : null;
+}
 async function bot() {
-  const my = ++gen, f = fenAt(g.moves.length), t0 = Date.now(), known = g.open ? op.known_moves(f, g.open) : [];
-  const u = known.length ? new Chess(f).move(known[Math.random() * known.length | 0]).lan : await pickMove(f, g.level);
+  const my = ++gen, f = fenAt(g.moves.length), t0 = Date.now();
+  const u = await openingMove(f) || await pickMove(f, g.level);
   await new Promise(r => setTimeout(r, Math.max(0, 500 - (Date.now() - t0))));
   if (my !== gen) return;
   add(u); save(); render();
-  if (over(fenAt(at))) return finish();
+  if (over(fenAt(at))) { setup = null; render(); return finish(); }
   if (msg.t === 'Your opponent is thinking') say('Your move', 'They played ' + g.moves.at(-1).san + '.');
-  if (g.moves.length === 1) say('Your move', `White opened with ${g.moves[0].san}.`);
+  if (g.moves.length === 1) { const o = g.ai && opening(g.open); say('Your move', `White opened with ${g.moves[0].san}` + (o ? ` and is aiming for the ${o.name}. The usual moves are ${numbered(o.main, o.intro)}.` : g.open ? `. Now steer for the ${opening(g.open).name}.` : '.')); }
   analyse(fenAt(at), 600, () => my === gen); // think ahead while the player does
 }
 function takeBack() {
@@ -104,8 +127,9 @@ function theoryBox() {
 function newGame(start = START, you) {
   gen++; paused = false; hintStep = 0;
   const c = you || $('colour').value; g = { start, you: c === 'r' ? (Math.random() < .5 ? 'w' : 'b') : c, level: +$('level').value, moves: [], imported: false };
-  const o = !you && op.openings.find(o => o.id === $('opening').value); if (o) { g.open = o.id; g.you = o.side; }
-  at = 0; side = g.you; save(); open('play'); greet();
+  const o = !you && opening($('opening').value); if (o) { g.open = o.id; g.ai = $('who').value === 'ai'; g.you = g.ai ? flipSide(o.side) : o.side; }
+  setup = false;
+  at = 0; side = g.you; save(); open('play'); scrollTo({ top: 0, behavior: 'smooth' }); greet();
 }
 function greet() {
   if (!ready) return;
@@ -113,11 +137,14 @@ function greet() {
   if (g.imported) return summary();
   if (over(f)) return finish();
   if (turn(f) !== g.you) { say('Your opponent is thinking', 'You have the ' + (g.you === 'w' ? 'white' : 'black') + ' pieces.'); return bot(); }
-  say('Your move', g.moves.length ? 'Picking up where you left off.' : g.open ? `Play the ${op.openings.find(o => o.id === g.open).name}. I’ll answer with moves from your lessons for as long as you follow them.` : 'Play a move and I’ll tell you what I think of it. In the opening, aim for the centre, bring out knights and bishops, and castle early.');
+  say('Your move', g.moves.length ? 'Picking up where you left off.' : g.open && g.ai ? `Your opponent will play the ${opening(g.open).name}. The usual moves are ${numbered(opening(g.open).main, opening(g.open).intro)}, so start with ${opening(g.open).main[0]}.` : g.open ? `Play the ${opening(g.open).name}. I’ll answer with moves from your lessons for as long as you follow them.` : 'Play a move and I’ll tell you what I think of it. In the opening, aim for the centre, bring out knights and bishops, and castle early.');
   const my = gen; analyse(f, 600, () => my === gen);
 }
 $('newgame').onsubmit = e => { e.preventDefault(); newGame(); };
 $('undo').onclick = takeBack;
+$('setup').onclick = () => { setup = $('newgame').hidden; render(keepArrows, keepLook); if (setup) $('newgame').scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+document.querySelectorAll('.seg').forEach(x => x.onclick = e => { const b = e.target.closest('button'), t = $(x.dataset.for); if (b && t.value !== b.dataset.v) { t.value = b.dataset.v; t.dispatchEvent(new Event('change')); } });
+$('colour').addEventListener('change', openList); $('who').addEventListener('change', openList); $('opening').addEventListener('change', openNote);
 $('fromhere').onclick = () => { const f = fenAt(at); newGame(f, turn(f)); };
 $('hint').onclick = async () => {
   const f = fenAt(at), my = gen, a = await analyse(f, 600, () => my === gen); if (!a || my !== gen) return;
@@ -133,12 +160,26 @@ function jump(n) {
   else if (live && paused) say(...full(m.r, m.san), [['Try again', takeBack, true], ['Play on', playOn]]);
   else if (m?.r) say(...full(m.r, m.san), live || g.imported ? [] : [['Back to the game', () => jump(g.moves.length)]]);
   else if (m) say(m.san, live ? 'Your move.' : 'Your opponent’s move.', live ? [] : g.imported ? [] : [['Back to the game', () => jump(g.moves.length)]]);
-  else if (g.imported) summary(); else say('Start of the game');
+  else if (g.imported) summary(); else say('Start of the game', live ? '' : 'Step forward to replay the moves, or jump back to where you were.', live ? [] : [['Back to the game', () => jump(g.moves.length), true]]);
   render(m?.r?.loss >= 5 ? [[m.r.best, BLUE]] : []);
 }
 $('first').onclick = () => jump(0); $('prev').onclick = () => jump(at - 1); $('next').onclick = () => jump(at + 1); $('last').onclick = () => jump(g.moves.length);
 $('flip').onclick = () => { side = side === 'w' ? 'b' : 'w'; render(); };
 addEventListener('keydown', e => { if (e.target.closest('input,textarea,select,#moves')) return; if (e.key === 'ArrowLeft') jump(at - 1); if (e.key === 'ArrowRight') jump(at + 1); });
+
+// The strips above and below the board: who is playing, what they are playing, and what they have taken.
+const FULL = { p: 8, n: 2, b: 2, r: 2, q: 1 }, WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+function players(f) {
+  $('topp').hidden = $('botp').hidden = tab !== 'play'; if (tab !== 'play') return;
+  const cnt = {}; for (const ch of f.split(' ')[0]) if (/[a-z]/i.test(ch)) cnt[ch] = (cnt[ch] || 0) + 1;
+  const has = (c, t) => cnt[c === 'w' ? t.toUpperCase() : t] || 0, sum = c => Object.keys(WORTH).reduce((a, t) => a + has(c, t) * WORTH[t], 0), done = over(f);
+  const strip = c => {
+    const you = c === g.you, foe = flipSide(c), lead = sum(c) - sum(foe), mine = g.open && !!g.ai !== you, o = mine && opening(g.open);
+    const took = 'qrbnp'.split('').map(t => `<span>${`<i class="ico"><span class="pc ${foe}${t}"></span></i>`.repeat(Math.max(0, FULL[t] - has(foe, t)))}</span>`).join('');
+    return `<i class="ico face"><span class="pc ${c}k"></span></i><div><b>${you ? 'You' : g.imported ? 'Opponent' : 'AI: ' + LEVELS[g.level][0]}</b><small>${o ? esc(o.name) : c === 'w' ? 'White' : 'Black'}</small></div><div class="took">${took}${lead > 0 ? `<b>+${lead}</b>` : ''}</div>${!done && turn(f) === c ? '<em>To move</em>' : ''}`;
+  };
+  $('topp').innerHTML = strip(flipSide(side)); $('botp').innerHTML = strip(side);
+}
 
 let keepArrows = [], keepLook;
 function render(arrows = [], look) {
@@ -146,7 +187,8 @@ function render(arrows = [], look) {
   const f = fenAt(at), m = g.moves[at - 1], live = at === g.moves.length && !g.imported;
   if (tab === 'practice') { if (puz) show({ fen: puz.view || puz.fen, side: turn(puz.x.fen), last: puz.last, arrows, look, move: puz.busy || !(ready || puz.line) ? null : tryPuzzle }); }
   else show({ fen: f, side, last: m && [m.u.slice(0, 2), m.u.slice(2, 4)], arrows, look, move: tab === 'play' && ready && live && !paused && turn(f) === g.you && !over(f) ? youMove : null });
-  $('nav').hidden = tab !== 'play';
+  $('nav').hidden = tab !== 'play'; players(f);
+  $('newgame').hidden = !(setup ?? (!g.moves.length || !!over(fenAt(g.moves.length)))); $('setup').setAttribute('aria-expanded', !$('newgame').hidden);
   const myTurn = ready && live && !paused && turn(f) === g.you && !over(f);
   $('hint').hidden = $('undo').hidden = g.imported; $('hint').disabled = !myTurn; $('undo').disabled = !ready || !g.moves.some(x => x.by === g.you);
   $('fromhere').hidden = !g.imported || !!over(f);
@@ -309,7 +351,7 @@ op.hooks.judge = (f, u) => ready ? judge(f, u, 500).catch(() => null) : Promise.
 op.hooks.reply = f => ready ? pickMove(f, +$('level').value).catch(() => null) : Promise.resolve(null);
 op.hooks.play = (ucis, you, id) => {
   gen++; paused = false; g = { start: START, you, level: +$('level').value, moves: [], imported: false, open: id }; ucis.forEach(add);
-  at = g.moves.length; side = you; save(); open('play'); greet(); if (turn(fenAt(at)) === you && !over(fenAt(at))) say('Your move', 'Carry on from here. I’ll check every move.');
+  at = g.moves.length; side = you; save(); open('play'); scrollTo({ top: 0, behavior: 'smooth' }); greet(); if (turn(fenAt(at)) === you && !over(fenAt(at))) say('Your move', 'Carry on from here. I’ll check every move.');
 };
 // Opening progress is one saved row, sent a moment after it changes and only once the saved copy has been read.
 let sendT, lastSeen;
@@ -356,7 +398,9 @@ document.querySelector('nav').onclick = e => {
 };
 function greetQuiet() { if (g.imported) summary(); else if (over(fenAt(at))) finish(); else say(turn(fenAt(at)) === g.you ? 'Your move' : 'Your opponent is thinking'); }
 
-for (const i of ['level', 'colour', 'opening', 'pause', 'side2']) { const e = $(i), k = 'chess-coach-' + i, p = e.type === 'checkbox' ? 'checked' : 'value'; try { const s = JSON.parse(localStorage.getItem(k)); if (s !== null) e[p] = s; } catch {} e.addEventListener('change', () => { try { localStorage.setItem(k, JSON.stringify(e[p])); } catch {} }); }
+openList();
+for (const i of ['level', 'colour', 'who', 'opening', 'pause', 'side2']) { if (i === 'opening') openList(); const e = $(i), k = 'chess-coach-' + i, p = e.type === 'checkbox' ? 'checked' : 'value'; try { const s = JSON.parse(localStorage.getItem(k)); if (s !== null) e[p] = s; } catch {} e.addEventListener('change', () => { try { localStorage.setItem(k, JSON.stringify(e[p])); } catch {} }); }
+openNote();
 
 function start(d) {
   let s = d?.g ? d : null; if (!s) try { s = JSON.parse(localStorage.getItem('chess-coach-game')); } catch {}

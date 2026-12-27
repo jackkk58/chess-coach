@@ -23,7 +23,9 @@
 </header>
 <main>
   <section id="left" aria-label="Chessboard">
+    <div class="who" id="topp"></div>
     <div id="boardwrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg><div id="promo" hidden></div></div>
+    <div class="who" id="botp"></div>
     <div id="nav">
       <button id="first" aria-label="First move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5l-8 7 8 7"/></svg></button><button id="prev" aria-label="Previous move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-8 7 8 7"/></svg></button><button id="next" aria-label="Next move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l8 7-8 7"/></svg></button><button id="last" aria-label="Latest move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l8 7-8 7"/></svg></button>
       <button id="flip" aria-label="Flip the board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"/></svg></button>
@@ -33,15 +35,17 @@
     <div id="coach" aria-live="polite"><h2 id="ctitle">Setting up the board</h2><p id="ctext"></p><div id="cbtns" class="row"></div></div>
 
     <div class="tab" id="t-play">
-      <div class="row" id="gamebtns"><button id="hint">Hint</button><button id="undo">Take back</button><button id="fromhere" hidden>Play from here</button></div>
+      <div class="row" id="gamebtns"><button id="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.500 10.900c.6.500 1 1.300 1 2.100h5c0-.8.4-1.600 1-2.100A6 6 0 0012 3z"/></svg>Hint</button><button id="undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 016 6"/></svg>Take back</button><button id="fromhere" hidden>Play from here</button><button id="setup" aria-expanded="false" aria-controls="newgame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New game</button></div>
       <div id="theory" hidden><p></p><button>Study this opening</button></div>
       <svg id="graph" role="img" aria-label="Your winning chances through the game"></svg>
       <div id="moves"></div>
       <form id="newgame">
-        <h2>Set up a new game</h2>
-        <label>Opponent<select id="level"></select></label>
-        <label>You play<select id="colour"><option value="w">White</option><option value="b">Black</option><option value="r">Random</option></select></label>
-        <label class="wide">Opening to practise<select id="opening"><option value="">Any opening</option></select></label>
+        <h2>New game</h2>
+        <label class="wide">Opponent<select id="level"></select></label>
+        <div class="wide"><span class="lab" id="colourL">You play</span><div class="seg" data-for="colour" role="group" aria-labelledby="colourL"><button type="button" data-v="w"><i class="ico"><span class="pc wk"></span></i>White</button><button type="button" data-v="b"><i class="ico"><span class="pc bk"></span></i>Black</button><button type="button" data-v="r">Random</button></div><select id="colour" hidden><option value="w">White</option><option value="b">Black</option><option value="r">Random</option></select></div>
+        <div class="wide"><span class="lab" id="whoL">Choose an opening for</span><div class="seg" data-for="who" role="group" aria-labelledby="whoL"><button type="button" data-v="ai">The AI</button><button type="button" data-v="you">Me</button></div><select id="who" hidden><option value="ai">The AI</option><option value="you">Me</option></select></div>
+        <label class="wide"><span id="openL">The AI’s opening</span><select id="opening"></select></label>
+        <p class="wide" id="openT"></p>
         <button class="main">Start new game</button>
         <label class="check"><input type="checkbox" id="pause" checked> Stop me after a mistake so I can try again</label>
       </form>
