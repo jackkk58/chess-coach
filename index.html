@@ -30,6 +30,7 @@
       <button id="first" aria-label="First move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5l-8 7 8 7"/></svg></button><button id="prev" aria-label="Previous move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-8 7 8 7"/></svg></button><button id="next" aria-label="Next move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l8 7-8 7"/></svg></button><button id="last" aria-label="Latest move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l8 7-8 7"/></svg></button>
       <button id="flip" aria-label="Flip the board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"/></svg></button>
     </div>
+    <div id="watchbar" hidden><button id="run" class="main"></button><div class="seg" data-for="speed" role="group" aria-label="Speed"><button type="button" data-v="2600">Slow</button><button type="button" data-v="1300">Normal</button><button type="button" data-v="250">Fast</button></div><select id="speed" hidden><option value="2600">Slow</option><option value="1300">Normal</option><option value="250">Fast</option></select></div>
   </section>
   <section id="side">
     <div id="coach" aria-live="polite"><h2 id="ctitle">Setting up the board</h2><p id="ctext"></p><div id="cbtns" class="row"></div></div>
@@ -41,13 +42,27 @@
       <div id="moves"></div>
       <form id="newgame">
         <h2>New game</h2>
+        <div class="wide"><div class="seg" data-for="mode" role="group" aria-label="Who plays"><button type="button" data-v="me">Me vs AI</button><button type="button" data-v="watch">AI vs AI</button></div><select id="mode" hidden><option value="me">Me vs AI</option><option value="watch">AI vs AI</option></select></div>
+        <div class="fields wide" id="fme">
         <label class="wide">Opponent<select id="level"></select></label>
         <div class="wide"><span class="lab" id="colourL">You play</span><div class="seg" data-for="colour" role="group" aria-labelledby="colourL"><button type="button" data-v="w"><i class="ico"><span class="pc wk"></span></i>White</button><button type="button" data-v="b"><i class="ico"><span class="pc bk"></span></i>Black</button><button type="button" data-v="r">Random</button></div><select id="colour" hidden><option value="w">White</option><option value="b">Black</option><option value="r">Random</option></select></div>
         <div class="wide"><span class="lab" id="whoL">Choose an opening for</span><div class="seg" data-for="who" role="group" aria-labelledby="whoL"><button type="button" data-v="ai">The AI</button><button type="button" data-v="you">Me</button></div><select id="who" hidden><option value="ai">The AI</option><option value="you">Me</option></select></div>
         <label class="wide"><span id="openL">The AI’s opening</span><select id="opening"></select></label>
         <p class="wide" id="openT"></p>
-        <button class="main">Start new game</button>
-        <label class="check"><input type="checkbox" id="pause" checked> Stop me after a mistake so I can try again</label>
+        </div>
+        <div class="fields wide" id="fwatch" hidden>
+        <fieldset><legend><i class="ico"><span class="pc wk"></span></i>White AI</legend>
+          <label>Level<select id="wlevel"></select></label>
+          <label>Opening<select id="wopen"></select></label>
+        </fieldset>
+        <fieldset><legend><i class="ico"><span class="pc bk"></span></i>Black AI</legend>
+          <label>Level<select id="blevel"></select></label>
+          <label>Opening<select id="bopen"></select></label>
+        </fieldset>
+        <p class="wide" id="pairT"></p>
+        </div>
+        <button class="main" id="startb">Start new game</button>
+        <label class="check" id="pauseL"><input type="checkbox" id="pause" checked> Stop me after a mistake so I can try again</label>
       </form>
     </div>
     <div class="tab" id="t-practice" hidden></div>

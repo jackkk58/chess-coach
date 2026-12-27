@@ -10,7 +10,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 // t: how loosely it picks among its candidate moves, in centipawns. elo: Stockfish's own strength limit.
 const LEVELS = [['Beginner', { t: 170 }], ['Casual', { t: 65 }], ['Club player', { elo: 1400 }], ['Strong club player', { elo: 1900 }], ['Expert', { elo: 2400 }], ['Full strength', {}]];
-$('level').innerHTML = LEVELS.map(([n], i) => `<option value="${i}">${n}</option>`).join('');
+$('level').innerHTML = $('wlevel').innerHTML = $('blevel').innerHTML = LEVELS.map(([n], i) => `<option value="${i}">${n}</option>`).join('');
 
 // The opening list follows two choices: your colour, and whether the opening is yours or the AI's.
 const opening = id => op.openings.find(o => o.id === id), flipSide = c => c === 'w' ? 'b' : 'w';
@@ -21,7 +21,16 @@ function openList() {
     const list = op.openings.filter(o => o.side === x).map(o => `<option value="${o.id}">${o.name}</option>`).join(''); return want ? list : `<optgroup label="Played by ${x === 'w' ? 'White' : 'Black'}">${list}</optgroup>`; }).join('');
   $('opening').value = was; if ($('opening').selectedIndex < 0) $('opening').value = ''; openNote();
 }
+for (const c of ['w', 'b']) $(c + 'open').innerHTML = '<option value="">Any opening</option>' + op.openings.filter(o => o.side === c).map(o => `<option value="${o.id}">${o.name}</option>`).join('');
+function modeNote() {
+  const two = $('mode').value === 'watch', a = opening($('wopen').value), b = opening($('bopen').value);
+  $('fme').hidden = $('pauseL').hidden = two; $('fwatch').hidden = !two; $('startb').textContent = two ? 'Watch the game' : 'Start new game';
+  // Where the two openings call for different moves, say so.
+  const n = a && b ? Math.min(a.intro, b.intro) : 0, i = a && b ? a.main.slice(0, n).findIndex((x, k) => x !== b.main[k]) : -1, usual = o => `${o.name}: ${numbered(o.main, o.intro)}.`;
+  $('pairT').textContent = [a, b].filter(Boolean).map(usual).join(' ') + (i < 0 ? '' : i ? ` They part ways after ${numbered(a.main, i)}, so each AI will get as close to its own as it can.` : ' They start with different first moves, so each AI will get as close to its own as it can.');
+}
 function openNote() {
+  modeNote();
   const o = opening($('opening').value), ai = $('who').value === 'ai'; $('openL').textContent = ai ? 'The AI’s opening' : 'Your opening';
   $('openT').textContent = !o ? '' : `Usual moves: ${numbered(o.main, o.intro)}.` + ($('colour').value === 'r' ? ` You’ll have ${(ai ? flipSide(o.side) : o.side) === 'w' ? 'White' : 'Black'}.` : '');
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === $(b.parentNode.dataset.for).value));
@@ -93,14 +102,46 @@ async function pickMove(f, level) {
 }
 // The next move of the chosen opening. If you leave its lines, the AI still heads for its usual setup while that is sound.
 async function openingMove(f) {
-  if (!g.open) return null; const c = new Chess(f), known = op.known_moves(f, g.open);
+  const who = g.watch, own = who ? who[turn(f)].op : g.open, id = own || (who && who[flipSide(turn(f))].op); // with no opening of its own, an AI goes along with the other one's
+  if (!id) return null; const c = new Chess(f), known = op.known_moves(f, id);
   if (known.length) return c.move(known[Math.random() * known.length | 0]).lan;
-  if (!g.ai || g.start !== START || g.moves.length > 15) return null;
-  const me = turn(f), done = g.moves.filter(m => m.by === me).map(m => m.san), next = opening(g.open).main.find((x, i) => (i % 2 ? 'b' : 'w') === me && !done.includes(x));
+  if (!own || !(g.ai || who) || g.start !== START || g.moves.length > 15) return null;
+  const me = turn(f), done = g.moves.filter(m => m.by === me).map(m => m.san), next = opening(own).main.find((x, i) => (i % 2 ? 'b' : 'w') === me && !done.includes(x));
   const m = next && c.moves({ verbose: true }).find(m => m.san === next); if (!m) return null;
-  const { lines } = await think(f, { n: 12, ms: 300, depth: 9 }), l = lines.find(l => l.pv[0] === m.lan);
-  return l && score(l) >= Math.max(...lines.map(score)) - 45 ? m.lan : null;
+  const { lines } = await think(f, { n: 30, ms: 500, depth: 10 }), l = lines.find(l => l.pv[0] === m.lan);
+  return l && score(l) >= Math.max(...lines.map(score)) - 65 ? m.lan : null;
 }
+/* ---------- AI against AI ---------- */
+let watchGen = -1; const watching = () => watchGen === gen, SIDE = { w: 'White', b: 'Black' }; // anything that moves gen on also pauses the game
+const whiteWin = w => w >= 88 ? 'White is winning.' : w >= 68 ? 'White is better.' : w >= 57 ? 'White is slightly better.' : w > 43 ? 'The game is about level.' : w > 32 ? 'Black is slightly better.' : w > 12 ? 'Black is better.' : 'Black is winning.';
+function watchSay() {
+  const m = g.moves[at - 1], end = at === g.moves.length && g.moves.length && over(fenAt(at)), back = at < g.moves.length ? [['Back to the latest move', () => jump(g.moves.length)]] : [];
+  if (end) {
+    const c = new Chess(m.after), mate = c.isCheckmate();
+    return say(mate ? `${SIDE[m.by]} wins` : 'It’s a draw', mate ? `${m.san} is checkmate, after ${Math.ceil(g.moves.length / 2)} moves.` : c.isStalemate() ? `${SIDE[turn(m.after)]} has no legal move and isn’t in check. That is stalemate.` : c.isInsufficientMaterial() ? 'Neither side has enough pieces left to give checkmate.' : c.isDrawByFiftyMoves() ? 'Fifty moves passed without a capture or a pawn move.' : 'The same position came up three times.');
+  }
+  if (!m) return say('AI against AI', ['w', 'b'].map(c => `${SIDE[c]} plays ${opening(g.watch[c].op)?.name || 'any opening'}.`).join(' '), back);
+  const b = op.bookMove(m.before, m.san, m.by);
+  say(`${SIDE[m.by]} played ${m.san}`, [b?.note, m.win === undefined ? '' : whiteWin(m.win)].filter(Boolean).join('\n'), back);
+}
+function watchGame(w) {
+  gen++; paused = false; hintStep = 0; g = { start: START, you: '', level: +$('level').value, moves: [], imported: false, watch: w };
+  at = 0; side = 'w'; setup = false; save(); open('play'); scrollTo({ top: 0, behavior: 'smooth' }); greet();
+}
+async function watch() {
+  const my = watchGen = ++gen, still = () => my === gen; at = g.moves.length; watchSay(); render();
+  while (still() && !over(fenAt(g.moves.length))) {
+    const f = fenAt(g.moves.length), t0 = Date.now(), u = await openingMove(f) || await pickMove(f, g.watch[turn(f)].level); if (!still()) return;
+    const c = new Chess(f); c.move(mv(u)); const a = c.isGameOver() ? null : await analyse(c.fen(), 200, still); if (!still()) return;
+    while (still() && Date.now() - t0 < +$('speed').value) await new Promise(r => setTimeout(r, 60));
+    if (!still()) return;
+    add(u); const w = a?.lines[0] ? win(a.lines[0]) : c.isCheckmate() ? 0 : 50; g.moves.at(-1).win = c.turn() === 'w' ? w : 100 - w;
+    save(); watchSay(); render();
+  }
+  if (still()) { gen++; setup = null; watchSay(); render(); }
+}
+$('run').onclick = () => { if (watching()) { gen++; watchSay(); render(); } else if (over(fenAt(g.moves.length))) watchGame(g.watch); else watch(); };
+
 async function bot() {
   const my = ++gen, f = fenAt(g.moves.length), t0 = Date.now();
   const u = await openingMove(f) || await pickMove(f, g.level);
@@ -121,10 +162,11 @@ function takeBack() {
 function theoryBox() {
   const t = g.start === START && op.theory(g.moves.slice(0, at)), T = $('theory'); T.hidden = !t || !t.name; if (T.hidden) return;
   const m = g.moves[t.left], no = m && (t.left >> 1) + 1 + (t.left % 2 ? '…' : '. '), us = t.usual.length > 1 ? `Known moves there are ${t.usual.slice(0, 3).join(', ')}.` : `The known move there is ${t.usual[0]}.`;
-  T.firstChild.textContent = `Opening: ${t.name}. ` + (!m ? 'Still following your library.' : !t.usual.length ? 'You reached the end of the line in your library.' : `${m.by === g.you ? 'You' : 'Your opponent'} left it with ${no}${m.san}. ${us}`);
+  T.firstChild.textContent = `Opening: ${t.name}. ` + (!m ? 'Still following your library.' : !t.usual.length ? (g.watch ? 'They' : 'You') + ' reached the end of the line in your library.' : `${g.watch ? SIDE[m.by] : m.by === g.you ? 'You' : 'Your opponent'} left it with ${no}${m.san}. ${us}`);
   T.lastChild.onclick = () => { open('openings'); op.study(t.id); };
 }
 function newGame(start = START, you) {
+  if (!you && $('mode').value === 'watch') return watchGame({ w: { op: $('wopen').value, level: +$('wlevel').value }, b: { op: $('bopen').value, level: +$('blevel').value } });
   gen++; paused = false; hintStep = 0;
   const c = you || $('colour').value; g = { start, you: c === 'r' ? (Math.random() < .5 ? 'w' : 'b') : c, level: +$('level').value, moves: [], imported: false };
   const o = !you && opening($('opening').value); if (o) { g.open = o.id; g.ai = $('who').value === 'ai'; g.you = g.ai ? flipSide(o.side) : o.side; }
@@ -135,6 +177,7 @@ function greet() {
   if (!ready) return;
   const f = fenAt(g.moves.length);
   if (g.imported) return summary();
+  if (g.watch) return g.moves.length ? (watchSay(), render()) : watch();
   if (over(f)) return finish();
   if (turn(f) !== g.you) { say('Your opponent is thinking', 'You have the ' + (g.you === 'w' ? 'white' : 'black') + ' pieces.'); return bot(); }
   say('Your move', g.moves.length ? 'Picking up where you left off.' : g.open && g.ai ? `Your opponent will play the ${opening(g.open).name}. The usual moves are ${numbered(opening(g.open).main, opening(g.open).intro)}, so start with ${opening(g.open).main[0]}.` : g.open ? `Play the ${opening(g.open).name}. I’ll answer with moves from your lessons for as long as you follow them.` : 'Play a move and I’ll tell you what I think of it. In the opening, aim for the centre, bring out knights and bishops, and castle early.');
@@ -144,7 +187,7 @@ $('newgame').onsubmit = e => { e.preventDefault(); newGame(); };
 $('undo').onclick = takeBack;
 $('setup').onclick = () => { setup = $('newgame').hidden; render(keepArrows, keepLook); if (setup) $('newgame').scrollIntoView({ block: 'center', behavior: 'smooth' }); };
 document.querySelectorAll('.seg').forEach(x => x.onclick = e => { const b = e.target.closest('button'), t = $(x.dataset.for); if (b && t.value !== b.dataset.v) { t.value = b.dataset.v; t.dispatchEvent(new Event('change')); } });
-$('colour').addEventListener('change', openList); $('who').addEventListener('change', openList); $('opening').addEventListener('change', openNote);
+$('colour').addEventListener('change', openList); $('who').addEventListener('change', openList); for (const i of ['opening', 'mode', 'wopen', 'bopen', 'speed']) $(i).addEventListener('change', openNote);
 $('fromhere').onclick = () => { const f = fenAt(at); newGame(f, turn(f)); };
 $('hint').onclick = async () => {
   const f = fenAt(at), my = gen, a = await analyse(f, 600, () => my === gen); if (!a || my !== gen) return;
@@ -155,8 +198,9 @@ $('hint').onclick = async () => {
 
 /* ---------- moving through a game ---------- */
 function jump(n) {
-  if (tab !== 'play') return; at = Math.max(0, Math.min(g.moves.length, n)); const m = g.moves[at - 1], live = at === g.moves.length && !g.imported;
-  if (live && over(fenAt(at))) finish();
+  if (tab !== 'play') return; if (watching()) gen++; at = Math.max(0, Math.min(g.moves.length, n)); const m = g.moves[at - 1], live = at === g.moves.length && !g.imported;
+  if (g.watch) watchSay();
+  else if (live && over(fenAt(at))) finish();
   else if (live && paused) say(...full(m.r, m.san), [['Try again', takeBack, true], ['Play on', playOn]]);
   else if (m?.r) say(...full(m.r, m.san), live || g.imported ? [] : [['Back to the game', () => jump(g.moves.length)]]);
   else if (m) say(m.san, live ? 'Your move.' : 'Your opponent’s move.', live ? [] : g.imported ? [] : [['Back to the game', () => jump(g.moves.length)]]);
@@ -174,9 +218,9 @@ function players(f) {
   const cnt = {}; for (const ch of f.split(' ')[0]) if (/[a-z]/i.test(ch)) cnt[ch] = (cnt[ch] || 0) + 1;
   const has = (c, t) => cnt[c === 'w' ? t.toUpperCase() : t] || 0, sum = c => Object.keys(WORTH).reduce((a, t) => a + has(c, t) * WORTH[t], 0), done = over(f);
   const strip = c => {
-    const you = c === g.you, foe = flipSide(c), lead = sum(c) - sum(foe), mine = g.open && !!g.ai !== you, o = mine && opening(g.open);
+    const you = c === g.you, foe = flipSide(c), lead = sum(c) - sum(foe), mine = g.open && !!g.ai !== you, o = g.watch ? opening(g.watch[c].op) : mine && opening(g.open);
     const took = 'qrbnp'.split('').map(t => `<span>${`<i class="ico"><span class="pc ${foe}${t}"></span></i>`.repeat(Math.max(0, FULL[t] - has(foe, t)))}</span>`).join('');
-    return `<i class="ico face"><span class="pc ${c}k"></span></i><div><b>${you ? 'You' : g.imported ? 'Opponent' : 'AI: ' + LEVELS[g.level][0]}</b><small>${o ? esc(o.name) : c === 'w' ? 'White' : 'Black'}</small></div><div class="took">${took}${lead > 0 ? `<b>+${lead}</b>` : ''}</div>${!done && turn(f) === c ? '<em>To move</em>' : ''}`;
+    return `<i class="ico face"><span class="pc ${c}k"></span></i><div><b>${you ? 'You' : g.imported ? 'Opponent' : 'AI: ' + LEVELS[g.watch ? g.watch[c].level : g.level][0]}</b><small>${o ? esc(o.name) : c === 'w' ? 'White' : 'Black'}</small></div><div class="took">${took}${lead > 0 ? `<b>+${lead}</b>` : ''}</div>${!done && turn(f) === c ? '<em>To move</em>' : ''}`;
   };
   $('topp').innerHTML = strip(flipSide(side)); $('botp').innerHTML = strip(side);
 }
@@ -190,8 +234,9 @@ function render(arrows = [], look) {
   $('nav').hidden = tab !== 'play'; players(f);
   $('newgame').hidden = !(setup ?? (!g.moves.length || !!over(fenAt(g.moves.length)))); $('setup').setAttribute('aria-expanded', !$('newgame').hidden);
   const myTurn = ready && live && !paused && turn(f) === g.you && !over(f);
-  $('hint').hidden = $('undo').hidden = g.imported; $('hint').disabled = !myTurn; $('undo').disabled = !ready || !g.moves.some(x => x.by === g.you);
-  $('fromhere').hidden = !g.imported || !!over(f);
+  $('hint').hidden = $('undo').hidden = g.imported || !!g.watch; $('hint').disabled = !myTurn; $('undo').disabled = !ready || !g.moves.some(x => x.by === g.you);
+  $('fromhere').hidden = !(g.imported || g.watch && !watching()) || !!over(f);
+  $('watchbar').hidden = tab !== 'play' || !g.watch; $('run').textContent = watching() ? 'Pause' : over(fenAt(g.moves.length)) ? 'Watch another' : 'Resume'; $('run').disabled = !ready; document.querySelector('main').classList.toggle('watch', !!g.watch);
   if (tab !== 'play') return;
   const first = turn(g.start) === 'b' ? 1 : 0, no = +g.start.split(' ')[5], mark = { blunder: '??', mistake: '?', inaccuracy: '?!' };
   let h = first && g.moves.length ? `<span>${no}</span><span></span>` : '';
@@ -201,9 +246,9 @@ function render(arrows = [], look) {
 }
 $('moves').onclick = e => { const b = e.target.closest('button'); if (b) jump(+b.dataset.i); };
 function graph() {
-  const s = $('graph'), P = g.moves.map((m, i) => m.r ? [i + 1, m.r.win] : null).filter(Boolean), H = 84; s.style.display = P.length < 2 ? 'none' : 'block'; const W = s.clientWidth; if (P.length < 2 || !W) return;
+  const s = $('graph'), P = g.moves.map((m, i) => m.r ? [i + 1, m.r.win] : m.win !== undefined ? [i + 1, m.win] : null).filter(Boolean), H = 84; s.style.display = P.length < 2 ? 'none' : 'block'; const W = s.clientWidth; if (P.length < 2 || !W) return;
   const n = g.moves.length, X = i => i / n * W, Y = w => 4 + (100 - w) / 100 * (H - 8), pts = P.map(([i, w]) => `${X(i)},${Y(w)}`).join(' ');
-  s.innerHTML = `<rect width="${W}" height="${H}" rx="6" fill="var(--soft)"/><polygon points="${X(P[0][0])},${H} ${pts} ${X(P.at(-1)[0])},${H}" fill="var(--dk)" opacity=".55"/><line x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="var(--mute)" stroke-dasharray="3 4"/><line x1="${X(at)}" x2="${X(at)}" y2="${H}" stroke="var(--blue)" stroke-width="2"/><text x="8" y="18" font-size="13" fill="var(--ink)">Your winning chances</text>`;
+  s.innerHTML = `<rect width="${W}" height="${H}" rx="6" fill="var(--soft)"/><polygon points="${X(P[0][0])},${H} ${pts} ${X(P.at(-1)[0])},${H}" fill="var(--dk)" opacity=".55"/><line x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="var(--mute)" stroke-dasharray="3 4"/><line x1="${X(at)}" x2="${X(at)}" y2="${H}" stroke="var(--blue)" stroke-width="2"/><text x="8" y="18" font-size="13" fill="var(--ink)">${g.watch ? 'White’s' : 'Your'} winning chances</text>`;
 }
 $('graph').onclick = e => { const b = $('graph').getBoundingClientRect(); jump(Math.round((e.clientX - b.left) / b.width * g.moves.length)); };
 const ro = new ResizeObserver(() => { if (tab === 'play') graph(); }); ro.observe($('side'));
@@ -370,11 +415,11 @@ async function ask(q) {
     const a = ready && !new Chess(f).isGameOver() ? await analyse(f, 600) : null;
     const top = [...items.values()].filter(x => x.type === 'mistake' && x.tag).map(x => x.tag).slice(-20);
     const r = await sample(`You are a friendly chess coach for an improving player. Answer in at most 120 words of plain text, no Markdown. Give the reason and one habit or thing to look for. Trust the engine lines below over your own calculation, and don't claim tactics that they or the board don't support.
-Player has ${me === 'w' ? 'White' : 'Black'}. Position (FEN): ${f}
+${!pr && g.watch ? 'The player is watching two AIs play each other.' : `Player has ${me === 'w' ? 'White' : 'Black'}.`} Position (FEN): ${f}
 Board:\n${new Chess(f).ascii()}
 Moves so far: ${pr ? 'practice puzzle' : g.moves.slice(0, at).map(x => x.san).join(' ') || 'none'}
 ${!pr && g.start === START && op.theory(g.moves.slice(0, at))?.name ? 'Opening: ' + op.theory(g.moves.slice(0, at)).name + '\n' : ''}Side to move: ${turn(f) === 'w' ? 'White' : 'Black'}. Engine's best lines for the side to move: ${a ? a.lines.map(l => `${sanLine(f, l.pv).join(' ')} (${l.mate !== undefined ? 'mate in ' + l.mate : (l.cp / 100).toFixed(1)})`).join(' | ') : 'none'}
-${m ? `Last move: ${m.san} by ${m.by === me ? 'the player' : 'the opponent'}. ${m.r ? `Verdict: ${m.r.kind}. ${m.r.why} Best was ${m.r.bestSan}.` : ''}` : ''}
+${m ? `Last move: ${m.san} by ${g.watch ? SIDE[m.by] : m.by === me ? 'the player' : 'the opponent'}. ${m.r ? `Verdict: ${m.r.kind}. ${m.r.why} Best was ${m.r.bestSan}.` : ''}` : ''}
 Player's recent kinds of mistake: ${top.join(', ') || 'unknown'}
 Question: ${q}${pr ? '\nThis is a puzzle they are still solving, about ' + (THEMES.find(t => t[0] === puz.x.k)?.[1] || 'finding a better move') + ': guide them without naming the move, unless they ask for it.' : ''}`, { signal: ac.signal, cache: false, onText: ({ text }) => { if (asking === ac) out.textContent = text; } });
     if (asking === ac) out.textContent = r.text;
@@ -385,7 +430,7 @@ $('quick').onclick = e => { const b = e.target.closest('button'); if (b) { $('q'
 
 /* ---------- tabs and start ---------- */
 function open(t) {
-  const from = tab; tab = t;
+  const from = tab; tab = t; if (t !== 'play' && watching()) gen++;
   document.querySelectorAll('nav button').forEach(b => b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   document.querySelectorAll('.tab').forEach(x => x.hidden = x.id !== 't-' + t);
   document.querySelector('main').hidden = t === 'openings'; document.querySelector('main').dataset.tab = t; if (from !== t) scrollTo(0, 0); $('openings').hidden = t !== 'openings';
@@ -396,15 +441,15 @@ document.querySelector('nav').onclick = e => {
   const t = e.target.closest('button')?.dataset.tab; if (!t || t === tab) return; const from = tab; open(t); scrollTo(0, 0);
   if (t === 'play') { if (stalled || from === 'practice' || !msg) { stalled = false; const m = g.moves.at(-1); if (paused) jump(g.moves.length); else { at = g.moves.length; render(); if (m?.by === g.you && !over(m.after) && !g.imported) bot(); greetQuiet(); } } }
 };
-function greetQuiet() { if (g.imported) summary(); else if (over(fenAt(at))) finish(); else say(turn(fenAt(at)) === g.you ? 'Your move' : 'Your opponent is thinking'); }
+function greetQuiet() { if (g.imported) summary(); else if (g.watch) watchSay(); else if (over(fenAt(at))) finish(); else say(turn(fenAt(at)) === g.you ? 'Your move' : 'Your opponent is thinking'); }
 
 openList();
-for (const i of ['level', 'colour', 'who', 'opening', 'pause', 'side2']) { if (i === 'opening') openList(); const e = $(i), k = 'chess-coach-' + i, p = e.type === 'checkbox' ? 'checked' : 'value'; try { const s = JSON.parse(localStorage.getItem(k)); if (s !== null) e[p] = s; } catch {} e.addEventListener('change', () => { try { localStorage.setItem(k, JSON.stringify(e[p])); } catch {} }); }
+for (const i of ['level', 'colour', 'who', 'opening', 'pause', 'side2', 'mode', 'wlevel', 'wopen', 'blevel', 'bopen', 'speed']) { if (i === 'opening') openList(); const e = $(i), k = 'chess-coach-' + i, p = e.type === 'checkbox' ? 'checked' : 'value'; try { const s = JSON.parse(localStorage.getItem(k)); if (s !== null) e[p] = s; } catch {} e.addEventListener('change', () => { try { localStorage.setItem(k, JSON.stringify(e[p])); } catch {} }); }
 openNote();
 
 function start(d) {
   let s = d?.g ? d : null; if (!s) try { s = JSON.parse(localStorage.getItem('chess-coach-game')); } catch {}
-  if (s?.g?.moves) { g = s.g; at = g.moves.length; side = g.you; const m = g.moves.at(-1); paused = !g.imported && m?.by === g.you && m.r?.loss >= 10 && $('pause').checked && !over(m.after); }
+  if (s?.g?.moves) { g = s.g; at = g.moves.length; side = g.you || 'w'; const m = g.moves.at(-1); paused = !g.imported && m?.by === g.you && m.r?.loss >= 10 && $('pause').checked && !over(m.after); }
   if (d?.pgn) $('pgn').value = d.pgn; if (d?.q) $('q').value = d.q;
   say('Setting up the board', 'Loading the chess engine…'); op.start(d?.op); open(d?.tab || 'play');
   connect(() => { lists(); sync(); });
