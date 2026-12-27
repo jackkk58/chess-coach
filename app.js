@@ -33,7 +33,7 @@ function openNote() {
   modeNote();
   const o = opening($('opening').value), ai = $('who').value === 'ai'; $('openL').textContent = ai ? 'The AI’s opening' : 'Your opening';
   $('openT').textContent = !o ? '' : `Usual moves: ${numbered(o.main, o.intro)}.` + ($('colour').value === 'r' ? ` You’ll have ${(ai ? flipSide(o.side) : o.side) === 'w' ? 'White' : 'Black'}.` : '');
-  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === $(b.parentNode.dataset.for).value));
+  document.querySelectorAll('.seg[data-for] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === $(b.parentNode.dataset.for).value));
 }
 
 let g = { start: START, you: 'w', level: 0, moves: [], imported: false }, at = 0, tab = 'play', gen = 0, side = 'w', ready = false, hintStep = 0, paused = false, puz = null, sample = null, msg = null, asking = null, stalled = false, setup = null;
@@ -52,9 +52,9 @@ function add(uci) {
   g.moves.push({ u: uci, san: m.san, before: m.before, after: m.after, by: m.color }); at = g.moves.length; hintStep = 0;
 }
 function save() { try { localStorage.setItem('chess-coach-game', JSON.stringify({ g, at })); } catch {} }
-const say = (t, x = '', btns = []) => { msg = { t, x, btns }; coach(); };
+const say = (t, x = '', btns = [], tone = '') => { msg = { t, x, btns, tone }; coach(); }; // tone colours the card: won, lost or draw
 function coach() {
-  $('ctitle').textContent = msg.t; $('ctext').textContent = msg.x;
+  $('coach').dataset.tone = msg.tone; $('ctitle').textContent = msg.t; $('ctext').textContent = msg.x;
   $('cbtns').replaceChildren(...msg.btns.map(([l, f, main]) => { const b = document.createElement('button'); b.textContent = l; b.onclick = f; if (main) b.className = 'main'; return b; }));
 }
 const HEAD = { blunder: 'is a blunder', mistake: 'is a mistake', inaccuracy: 'is slightly off', good: 'is a good move', best: 'is the best move', book: 'is a book move' };
@@ -77,7 +77,7 @@ function finish() {
   const slips = g.moves.map((m, i) => [m, i + 1]).filter(([m]) => m.by === g.you && m.r?.loss >= 10).sort((a, b) => b[0].r.loss - a[0].r.loss).slice(0, 3);
   say(res === 'won' ? 'You won' : res === 'lost' ? 'You lost this one' : 'It’s a draw',
     (acc === null ? '' : `Your accuracy was ${acc}%. `) + (slips.length ? 'These were the moves that cost you most. Look at each one, then practise them.' : 'You made no serious mistakes. Try a stronger opponent next.'),
-    [...slips.map(([m, i]) => [m.san, () => jump(i)]), ...(slips.length ? [['Practise them', () => { pset = 'mine'; open('practice'); }, true]] : [])]);
+    [...slips.map(([m, i]) => [m.san, () => jump(i)]), ...(slips.length ? [['Practise them', () => { pset = 'mine'; open('practice'); }, true]] : [])], res);
 }
 async function youMove(uci) {
   const my = ++gen, still = () => my === gen; add(uci); const m = g.moves.at(-1); save();
@@ -118,7 +118,7 @@ function watchSay() {
   const m = g.moves[at - 1], end = at === g.moves.length && g.moves.length && over(fenAt(at)), back = at < g.moves.length ? [['Back to the latest move', () => jump(g.moves.length)]] : [];
   if (end) {
     const c = new Chess(m.after), mate = c.isCheckmate();
-    return say(mate ? `${SIDE[m.by]} wins` : 'It’s a draw', mate ? `${m.san} is checkmate, after ${Math.ceil(g.moves.length / 2)} moves.` : c.isStalemate() ? `${SIDE[turn(m.after)]} has no legal move and isn’t in check. That is stalemate.` : c.isInsufficientMaterial() ? 'Neither side has enough pieces left to give checkmate.' : c.isDrawByFiftyMoves() ? 'Fifty moves passed without a capture or a pawn move.' : 'The same position came up three times.');
+    return say(mate ? `${SIDE[m.by]} wins` : 'It’s a draw', mate ? `${m.san} is checkmate, after ${Math.ceil(g.moves.length / 2)} moves.` : c.isStalemate() ? `${SIDE[turn(m.after)]} has no legal move and isn’t in check. That is stalemate.` : c.isInsufficientMaterial() ? 'Neither side has enough pieces left to give checkmate.' : c.isDrawByFiftyMoves() ? 'Fifty moves passed without a capture or a pawn move.' : 'The same position came up three times.', [], mate ? 'won' : 'draw');
   }
   if (!m) return say('AI against AI', ['w', 'b'].map(c => `${SIDE[c]} plays ${opening(g.watch[c].op)?.name || 'any opening'}.`).join(' '), back);
   const b = op.bookMove(m.before, m.san, m.by);
@@ -185,9 +185,18 @@ function greet() {
 }
 $('newgame').onsubmit = e => { e.preventDefault(); newGame(); };
 $('undo').onclick = takeBack;
+// The two buttons above the board open the new-game form on the right choice.
+$('quickgo').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return; if (watching()) { gen++; watchSay(); }
+  $('mode').value = b.dataset.go; $('mode').dispatchEvent(new Event('change')); setup = true; render(keepArrows, keepLook); $('newgame').scrollIntoView({ block: 'center', behavior: 'smooth' });
+};
 $('setup').onclick = () => { setup = $('newgame').hidden; render(keepArrows, keepLook); if (setup) $('newgame').scrollIntoView({ block: 'center', behavior: 'smooth' }); };
 document.querySelectorAll('.seg').forEach(x => x.onclick = e => { const b = e.target.closest('button'), t = $(x.dataset.for); if (b && t.value !== b.dataset.v) { t.value = b.dataset.v; t.dispatchEvent(new Event('change')); } });
-$('colour').addEventListener('change', openList); $('who').addEventListener('change', openList); for (const i of ['opening', 'mode', 'wopen', 'bopen', 'speed']) $(i).addEventListener('change', openNote);
+$('colour').addEventListener('change', openList); $('who').addEventListener('change', openList); $('paste').onclick = async () => {
+  $('perr').textContent = ''; try { const t = (await navigator.clipboard.readText()).trim(); if (t) $('pgn').value = t; else $('perr').textContent = 'There is nothing copied yet. Copy the PGN first.'; }
+  catch { $('pgn').focus(); $('perr').textContent = 'Your browser didn’t allow that. Press and hold in the box, then choose Paste.'; }
+};
+for (const i of ['opening', 'mode', 'wopen', 'bopen', 'speed', 'side2']) $(i).addEventListener('change', openNote);
 $('fromhere').onclick = () => { const f = fenAt(at); newGame(f, turn(f)); };
 $('hint').onclick = async () => {
   const f = fenAt(at), my = gen, a = await analyse(f, 600, () => my === gen); if (!a || my !== gen) return;
@@ -220,7 +229,7 @@ function players(f) {
   const strip = c => {
     const you = c === g.you, foe = flipSide(c), lead = sum(c) - sum(foe), mine = g.open && !!g.ai !== you, o = g.watch ? opening(g.watch[c].op) : mine && opening(g.open);
     const took = 'qrbnp'.split('').map(t => `<span>${`<i class="ico"><span class="pc ${foe}${t}"></span></i>`.repeat(Math.max(0, FULL[t] - has(foe, t)))}</span>`).join('');
-    return `<i class="ico face"><span class="pc ${c}k"></span></i><div><b>${you ? 'You' : g.imported ? 'Opponent' : 'AI: ' + LEVELS[g.watch ? g.watch[c].level : g.level][0]}</b><small>${o ? esc(o.name) : c === 'w' ? 'White' : 'Black'}</small></div><div class="took">${took}${lead > 0 ? `<b>+${lead}</b>` : ''}</div>${!done && turn(f) === c ? '<em>To move</em>' : ''}`;
+    return `<i class="ico face"><span class="pc ${c}k"></span></i><div><b>${you ? 'You' : g.imported ? 'Opponent' : 'AI: ' + LEVELS[g.watch ? g.watch[c].level : g.level][0]}</b><small>${o ? esc(o.name) : c === 'w' ? 'White' : 'Black'}</small></div><div class="took">${lead > 0 ? took.replace(/<\/span>$/, `<b>+${lead}</b></span>`) : took}</div>${!done && turn(f) === c ? '<em>To move</em>' : ''}`;
   };
   $('topp').innerHTML = strip(flipSide(side)); $('botp').innerHTML = strip(side);
 }
@@ -231,16 +240,17 @@ function render(arrows = [], look) {
   const f = fenAt(at), m = g.moves[at - 1], live = at === g.moves.length && !g.imported;
   if (tab === 'practice') { if (puz) show({ fen: puz.view || puz.fen, side: turn(puz.x.fen), last: puz.last, arrows, look, move: puz.busy || !(ready || puz.line) ? null : tryPuzzle }); }
   else show({ fen: f, side, last: m && [m.u.slice(0, 2), m.u.slice(2, 4)], arrows, look, move: tab === 'play' && ready && live && !paused && turn(f) === g.you && !over(f) ? youMove : null });
-  $('nav').hidden = tab !== 'play'; players(f);
-  $('newgame').hidden = !(setup ?? (!g.moves.length || !!over(fenAt(g.moves.length)))); $('setup').setAttribute('aria-expanded', !$('newgame').hidden);
+  $('nav').hidden = $('quickgo').hidden = tab !== 'play'; players(f);
+  $('newgame').hidden = !(setup ?? !g.moves.length); $('setup').classList.toggle('main', !!(g.imported || g.moves.length && over(fenAt(g.moves.length)))); $('setup').setAttribute('aria-expanded', !$('newgame').hidden);
   const myTurn = ready && live && !paused && turn(f) === g.you && !over(f);
   $('hint').hidden = $('undo').hidden = g.imported || !!g.watch; $('hint').disabled = !myTurn; $('undo').disabled = !ready || !g.moves.some(x => x.by === g.you);
   $('fromhere').hidden = !(g.imported || g.watch && !watching()) || !!over(f);
   $('watchbar').hidden = tab !== 'play' || !g.watch; $('run').textContent = watching() ? 'Pause' : over(fenAt(g.moves.length)) ? 'Watch another' : 'Resume'; $('run').disabled = !ready; document.querySelector('main').classList.toggle('watch', !!g.watch);
   if (tab !== 'play') return;
   const first = turn(g.start) === 'b' ? 1 : 0, no = +g.start.split(' ')[5], mark = { blunder: '??', mistake: '?', inaccuracy: '?!' };
-  let h = first && g.moves.length ? `<span>${no}</span><span></span>` : '';
-  g.moves.forEach((x, i) => { if ((i + first) % 2 === 0) h += `<span>${no + ((i + first) >> 1)}</span>`; h += `<button data-i="${i + 1}"${i + 1 === at ? ' aria-current="true"' : ''}>${esc(x.san)}${x.r && mark[x.r.kind] ? ` <b>${mark[x.r.kind]}</b>` : ''}</button>`; });
+  let h = '';
+  g.moves.forEach((x, i) => { const k = i + first; if (!i || k % 2 === 0) h += `${i ? '</div>' : ''}<div><span>${no + (k >> 1)}${k % 2 ? '…' : ''}</span>`; h += `<button data-i="${i + 1}"${i + 1 === at ? ' aria-current="true"' : ''}>${esc(x.san)}${x.r && mark[x.r.kind] ? ` <b>${mark[x.r.kind]}</b>` : ''}</button>`; });
+  if (h) h += '</div>';
   $('moves').innerHTML = h; const cur = $('moves').querySelector('[aria-current]'); if (cur) $('moves').scrollTop = cur.offsetTop - $('moves').offsetTop - 90;
   graph(); theoryBox();
 }
@@ -254,9 +264,10 @@ $('graph').onclick = e => { const b = $('graph').getBoundingClientRect(); jump(M
 const ro = new ResizeObserver(() => { if (tab === 'play') graph(); }); ro.observe($('side'));
 
 /* ---------- review a pasted game ---------- */
+const tone = a => a >= 85 ? 'won' : a >= 65 ? 'draw' : 'lost';
 function summary() {
   const rs = g.moves.filter(m => m.by === g.you && m.r), slips = rs.filter(m => m.r.loss >= 10).sort((a, b) => b.r.loss - a.r.loss).slice(0, 4);
-  say(rs.length ? `Accuracy ${accuracy(rs.map(m => m.r))}%` : 'No moves to review', slips.length ? 'Your costliest moves are below. They are in Practice now too.' : 'No serious mistakes found in your moves.', [...slips.map(m => [m.san, () => jump(g.moves.indexOf(m) + 1)]), ...(slips.length ? [['Practise them', () => { pset = 'mine'; open('practice'); }, true]] : [])]);
+  say(rs.length ? `Accuracy ${accuracy(rs.map(m => m.r))}%` : 'No moves to review', slips.length ? 'Your costliest moves are below. They are in Practice now too.' : 'No serious mistakes found in your moves.', [...slips.map(m => [m.san, () => jump(g.moves.indexOf(m) + 1)]), ...(slips.length ? [['Practise them', () => { pset = 'mine'; open('practice'); }, true]] : [])], rs.length ? tone(accuracy(rs.map(m => m.r))) : '');
 }
 $('t-import').onsubmit = async e => {
   e.preventDefault(); $('perr').textContent = '';
@@ -336,7 +347,7 @@ function grade(good) {
   put({ ...o, box, due: Date.now() + (good ? [1, 1, 3, 7][box] * 864e5 : 6e5), tries: (o.tries || 0) + 1, solved: (o.solved || 0) + (clean ? 1 : 0) });
 }
 function solved(m, text) {
-  grade(true); say(puz.x.line && streak > 2 ? `Solved, ${streak} in a row` : `${m.san} is right`, text, [['Next', () => nextPuzzle(true), true]]); render();
+  grade(true); say(puz.x.line && streak > 2 ? `Solved, ${streak} in a row` : `${m.san} is right`, text, [['Next', () => nextPuzzle(true), true]], 'won'); render();
 }
 async function tryPuzzle(u) {
   const my = ++gen, still = () => my === gen, p = puz, x = p.x, m = new Chess(p.fen).move(mv(u)), n = goal(), mated = new Chess(m.after).isCheckmate();
@@ -362,13 +373,16 @@ function choose(k, v = plevel) {
   puz = null; nextPuzzle();
 }
 const won = k => tactics(k).filter(p => row(p)?.solved).length;
+const CLR = { green: '#2e9e5b', gold: '#f2b705', red: '#d93a32', violet: '#8b4fd1', blue: '#2f7fd6' };
+const LOOK = { mix: ['kn', 'gold'], mine: ['pp', 'red'], free: ['pp', 'green'], mate1: ['pk', 'violet'], back: ['pr', 'red'], fork: ['kn', 'gold'], pin: ['pb', 'blue'], disc: ['pb', 'green'], mate2: ['pq', 'violet'], mate3: ['pq', 'red'] };
+const pic = p => `<svg class="pic" aria-hidden="true"><use href="#${p}"/></svg>`;
 function practicePanel(O) {
   const foc = document.activeElement?.closest?.('#t-practice') && document.activeElement.dataset, ms = mistakes(), tip = THEMES.find(t => t[0] === pset);
-  const card = (k, name, done, all) => `<button data-set="${k}" aria-pressed="${k === pset}"><b>${name}</b><span>${done} of ${all}</span><i style="--w:${all ? done / all * 100 : 0}%"></i></button>`;
+  const card = (k, name, done, all) => `<button class="tile" data-set="${k}" aria-pressed="${k === pset}" style="--c:${CLR[LOOK[k][1]]};--w:${all ? done / all * 100 : 0}%"><b>${name}</b><span>${done} of ${all}</span><i></i>${pic(LOOK[k][0])}</button>`;
   $('t-practice').innerHTML = (tip ? `<div class="tip"><h2>How to spot them</h2><p>${tip[2]}</p></div>` : '')
-    + `<div class="sets">${card('mix', 'Mixed puzzles', won('mix'), PUZZLES.length)}${card('mine', 'Your mistakes', ms.filter(x => x.solved || x.box).length, ms.length)}${THEMES.map(([k, n]) => card(k, n, won(k), tactics(k).length)).join('')}</div>`
-    + (pset === 'mine' ? '' : `<div class="row levels" role="group" aria-label="Difficulty">${LEVEL_NAMES.map((n, i) => `<button data-lv="${i}" aria-pressed="${i === plevel}">${n}</button>`).join('')}</div>`)
-    + (O.due ? `<p>${O.due === 1 ? 'One opening line is' : O.due + ' opening lines are'} due for review. <button data-due>Review openings</button></p>` : '');
+    + (pset === 'mine' ? '' : `<div class="seg levels" role="group" aria-label="Difficulty">${LEVEL_NAMES.map((n, i) => `<button data-lv="${i}" aria-pressed="${i === plevel}">${n}</button>`).join('')}</div>`)
+    + `<h2>Choose your puzzles</h2><div class="tiles">${card('mix', 'Mixed puzzles', won('mix'), PUZZLES.length)}${card('mine', 'Your mistakes', ms.filter(x => x.solved || x.box).length, ms.length)}${THEMES.map(([k, n]) => card(k, n, won(k), tactics(k).length)).join('')}</div>`
+    + (O.due ? `<p class="pan">${O.due === 1 ? 'One opening line is' : O.due + ' opening lines are'} due for review. <button data-due>Review openings</button></p>` : '');
   if (foc) $('t-practice').querySelector(foc.set ? `[data-set=${foc.set}]` : foc.lv ? `[data-lv="${foc.lv}"]` : 'nothing')?.focus({ preventScroll: true });
 }
 function lists() {
@@ -378,11 +392,11 @@ function lists() {
   practicePanel(O);
   const tags = {}; ms.forEach(x => tags[x.tag] = (tags[x.tag] || 0) + (x.n || 1)); const T = Object.entries(tags).sort((a, b) => b[1] - a[1]), mx = T[0]?.[1];
   const last = gs.slice(-10), avg = last.length ? Math.round(last.reduce((s, x) => s + x.acc, 0) / last.length) + '%' : '–';
-  $('t-progress').innerHTML = `<h2>Your progress</h2><div class="nums"><div><b>${gs.length}</b>games checked</div><div><b>${avg}</b>accuracy, last 10</div><div><b>${ms.filter(x => x.box).length}</b>mistakes solved</div><div><b>${won('mix')}</b>puzzles solved</div></div><div class="col">`
+  $('t-progress').innerHTML = `<h2>Your progress</h2><div class="tiles nums">${[[gs.length, 'games checked', 'pp', 'green'], [avg, 'accuracy, last 10', 'kn', 'gold'], [ms.filter(x => x.box).length, 'mistakes solved', 'pr', 'red'], [won('mix'), 'puzzles solved', 'pq', 'violet']].map(([n, t, p, c]) => `<div class="tile" style="--c:${CLR[c]}"><b>${n}</b><span>${t}</span>${pic(p)}</div>`).join('')}</div><div class="col">`
     + (T.length ? `<div class="pan"><h2>What goes wrong most</h2>${T.map(([t, k]) => `<div class="bar"><span>${esc(t)}</span><i style="--w:${+k / mx * 100}%"></i><span>${+k}</span></div>`).join('')}</div>` : '<div class="pan"><h2>What goes wrong most</h2><p>Finish a game and this will show your accuracy and the kinds of mistake you make most.</p><button class="main" data-go="play">Play a game</button></div>')
-    + (last.length > 1 ? `<div class="pan"><h2>Accuracy by game</h2>${last.map(x => `<div class="bar"><span>${new Date(x.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}${x.imported ? ', reviewed' : ''}</span><i style="--w:${+x.acc}%"></i><span>${+x.acc}</span></div>`).join('')}</div>` : '')
+    + (last.length > 1 ? `<div class="pan"><h2>Accuracy by game</h2>${last.map(x => `<div class="bar"><span>${new Date(x.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}${x.imported ? ', reviewed' : ''}</span><i style="--w:${+x.acc}%;--b:${CLR[{ won: 'green', draw: 'gold', lost: 'red' }[tone(+x.acc)]]}"></i><span>${+x.acc}%</span></div>`).join('')}</div>` : '')
     + `<div class="pan"><h2>Openings ${O.mastery}% mastered</h2>${O.top.map(([n, k]) => `<div class="bar"><span>${esc(n)}</span><i style="--w:${k}%"></i><span>${k}%</span></div>`).join('') || '<p>Finish a lesson in Openings to start your score.</p><button class="main" data-go="openings">Choose an opening</button>'}</div>` + '</div><div class="col">'
-    + `<div class="pan"><h2>Tactics solved: ${won('mix')} of ${PUZZLES.length}</h2>${THEMES.map(([k, n]) => [n, won(k), tactics(k).length]).map(([n, a, b]) => `<div class="bar"><span>${n}</span><i style="--w:${a / b * 100}%"></i><span>${a} of ${b}</span></div>`).join('')}</div>` + '</div>';
+    + `<div class="pan"><h2>Tactics solved: ${won('mix')} of ${PUZZLES.length}</h2>${THEMES.map(([k, n]) => [n, won(k), tactics(k).length, LOOK[k]]).map(([n, a, b, l]) => `<div class="bar"><span><svg class="mini" aria-hidden="true" style="fill:${CLR[l[1]]}"><use href="#${l[0]}"/></svg>${n}</span><i style="--w:${a / b * 100}%;--b:${CLR[l[1]]}"></i><span>${a} of ${b}</span></div>`).join('')}</div>` + '</div>';
 }
 
 $('t-progress').onclick = e => { const b = e.target.closest('[data-go]'); if (b) open(b.dataset.go); };

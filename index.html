@@ -3,6 +3,12 @@
 <title>Chess Coach: free chess trainer with openings and puzzles</title>
 <meta name="description" content="Free chess trainer in your browser. Play Stockfish with a coach that explains your mistakes, learn 42 openings and solve 199 tactics puzzles. No sign-up.">
 <meta name="google-site-verification" content="aKqIrJpo913T1kQaHJyPwMQpwbZTo9OO90tdsIY3C6U" />
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Chess Coach">
+<meta name="theme-color" content="#4d1921">
+<meta property="og:image" content="https://jackkk58.github.io/chess-coach/icon-512.png">
 <link rel="canonical" href="https://jackkk58.github.io/chess-coach/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://jackkk58.github.io/chess-coach/">
@@ -13,7 +19,7 @@
 <link rel="stylesheet" href="pieces.css">
 <link rel="stylesheet" href="style.css">
 </head><body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="kn" viewBox="0 0 45 45"><path d="M13.500 34.500c.6-6.500 7.500-7.500 8.300-13-1.300 2.200-3.300 3.300-5.600 3.300l-4.300 3.400c-2 1.200-4.500-.8-3.700-3.200C9.500 21.500 11.700 15.500 16 12l.8-5 4 3.400C31 11.500 34.500 21 32.500 34.500zM10.500 39.500c0-3.400 1.600-5 4-5h16c2.400 0 4 1.600 4 5z"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="kn" viewBox="0 0 45 45"><path d="M13.500 34.500c.6-6.500 7.500-7.500 8.300-13-1.300 2.200-3.300 3.300-5.600 3.300l-4.300 3.400c-2 1.200-4.500-.8-3.700-3.200C9.500 21.500 11.700 15.500 16 12l.8-5 4 3.400C31 11.500 34.500 21 32.500 34.500zM10.500 39.500c0-3.400 1.600-5 4-5h16c2.400 0 4 1.600 4 5z"/></symbol><symbol id="pp" viewBox="0 0 45 45"><path d="M17.500 34.500c1.200-4 2.600-7 2.900-12.500h4.200c.3 5.500 1.700 8.500 2.900 12.500z"/><path d="M16 22.800c0-1.500 2.500-2.400 6.500-2.400s6.500.9 6.500 2.400z"/><circle cx="22.500" cy="14.800" r="5.700"/><path d="M10.500 39.500c0-3.400 1.600-5 4-5h16c2.400 0 4 1.600 4 5z"/></symbol><symbol id="pr" viewBox="0 0 45 45"><path d="M15 34.500l1.300-16h12.400l1.300 16z"/><path d="M12 8h5v3.300h3.200V8h4.600v3.300H28V8h5v7.500l-3.300 3H15.300l-3.300-3z"/><path d="M10.500 39.500c0-3.400 1.600-5 4-5h16c2.400 0 4 1.600 4 5z"/></symbol><symbol id="pb" viewBox="0 0 45 45"><path d="M17 34.500c2-2.500 2.600-4.500 2.800-7.500h5.400c.2 3 .8 5 2.800 7.500z"/><path d="M22.500 8.500c5 3.800 8 8.300 8 12.300 0 3-1.700 5-3.800 6.200h-8.400c-2.100-1.200-3.800-3.200-3.800-6.200 0-4 3-8.500 8-12.300z"/><circle cx="22.500" cy="7" r="2.300"/><path d="M10.500 39.500c0-3.400 1.600-5 4-5h16c2.400 0 4 1.600 4 5z"/></symbol><symbol id="pq" viewBox="0 0 45 45"><path d="M15 34.500c.8-3-.5-6-1.500-8L8.500 13.500l6.700 6.800 2.300-9.800 5 9 5-9 2.300 9.800 6.700-6.800-5 13c-1 2-2.300 5-1.500 8z"/><circle cx="8" cy="12" r="2.200"/><circle cx="17.200" cy="8.700" r="2.200"/><circle cx="27.800" cy="8.700" r="2.200"/><circle cx="37" cy="12" r="2.200"/><path d="M10.500 39.500c0-3.400 1.600-5 4-5h16c2.400 0 4 1.600 4 5z"/></symbol><symbol id="pk" viewBox="0 0 45 45"><path d="M20.900 13V9H17.500V5.800h3.400V2.600h3.200v3.200h3.400V9h-3.400v4z"/><path d="M15 34.500c.4-3-1-5-3-7.500-4-5-2-11.500 4-11.500 3.500 0 5.500 1.500 6.500 3.500 1-2 3-3.500 6.500-3.500 6 0 8 6.500 4 11.500-2 2.500-3.400 4.500-3 7.500z"/><path d="M10.500 39.500c0-3.400 1.600-5 4-5h16c2.400 0 4 1.600 4 5z"/></symbol></svg>
 <div class="art" aria-hidden="true"><svg><use href="#kn"/></svg></div>
 <header>
   <h1><svg aria-hidden="true"><use href="#kn"/></svg>Chess coach</h1>
@@ -23,6 +29,7 @@
 </header>
 <main>
   <section id="left" aria-label="Chessboard">
+    <div id="quickgo"><button data-go="me"><svg aria-hidden="true"><use href="#pp"/></svg>Play the AI</button><button data-go="watch"><svg aria-hidden="true"><use href="#pk"/></svg>Watch AI vs AI</button></div>
     <div class="who" id="topp"></div>
     <div id="boardwrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg><div id="promo" hidden></div></div>
     <div class="who" id="botp"></div>
@@ -33,13 +40,10 @@
     <div id="watchbar" hidden><button id="run" class="main"></button><div class="seg" data-for="speed" role="group" aria-label="Speed"><button type="button" data-v="2600">Slow</button><button type="button" data-v="1300">Normal</button><button type="button" data-v="250">Fast</button></div><select id="speed" hidden><option value="2600">Slow</option><option value="1300">Normal</option><option value="250">Fast</option></select></div>
   </section>
   <section id="side">
-    <div id="coach" aria-live="polite"><h2 id="ctitle">Setting up the board</h2><p id="ctext"></p><div id="cbtns" class="row"></div></div>
+    <div id="coach" aria-live="polite"><svg class="pic" aria-hidden="true"><use href="#pk"/></svg><h2 id="ctitle">Setting up the board</h2><p id="ctext"></p><div id="cbtns" class="row"></div></div>
 
     <div class="tab" id="t-play">
       <div class="row" id="gamebtns"><button id="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.500 10.900c.6.500 1 1.300 1 2.100h5c0-.8.4-1.600 1-2.100A6 6 0 0012 3z"/></svg>Hint</button><button id="undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 016 6"/></svg>Take back</button><button id="fromhere" hidden>Play from here</button><button id="setup" aria-expanded="false" aria-controls="newgame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New game</button></div>
-      <div id="theory" hidden><p></p><button>Study this opening</button></div>
-      <svg id="graph" role="img" aria-label="Your winning chances through the game"></svg>
-      <div id="moves"></div>
       <form id="newgame">
         <h2>New game</h2>
         <div class="wide"><div class="seg" data-for="mode" role="group" aria-label="Who plays"><button type="button" data-v="me">Me vs AI</button><button type="button" data-v="watch">AI vs AI</button></div><select id="mode" hidden><option value="me">Me vs AI</option><option value="watch">AI vs AI</option></select></div>
@@ -64,15 +68,27 @@
         <button class="main" id="startb">Start new game</button>
         <label class="check" id="pauseL"><input type="checkbox" id="pause" checked> Stop me after a mistake so I can try again</label>
       </form>
+      <div id="theory" hidden><p></p><button>Study this opening</button></div>
+      <svg id="graph" role="img" aria-label="Your winning chances through the game"></svg>
+      <div id="moves"></div>
     </div>
     <div class="tab" id="t-practice" hidden></div>
     <form class="tab" id="t-import" hidden>
-      <h2>Review a game</h2>
-      <p>Paste any finished game. The coach checks each of your moves, explains the costly ones and turns them into puzzles.</p>
-      <label>Paste a game as PGN<textarea id="pgn" rows="8" placeholder="1. e4 e5 2. Nf3 Nc6 …" spellcheck="false"></textarea></label>
-      <p>On Chess.com or Lichess, open a finished game and use its share or export option to copy the PGN.</p>
-      <div class="row"><label>I played<select id="side2"><option value="w">White</option><option value="b">Black</option></select></label><button id="go" class="main">Review it</button></div>
-      <p id="perr" role="alert"></p>
+      <div class="top"><h2>Review a game</h2>
+      <p>The coach checks each of your moves, explains the costly ones and turns them into puzzles.</p></div>
+      <div class="tiles two">
+        <div class="tile" style="--c:#2e9e5b"><b>From Chess.com</b><span>Open a finished game, tap Share and copy the PGN.</span><svg class="pic" aria-hidden="true"><use href="#pp"/></svg></div>
+        <div class="tile" style="--c:#8b4fd1"><b>From Lichess</b><span>Open a finished game, find Share &amp; export and copy the PGN.</span><svg class="pic" aria-hidden="true"><use href="#kn"/></svg></div>
+      </div>
+      <div class="pan">
+        <div class="ph"><label for="pgn">Your game (PGN)</label><button type="button" id="paste">Paste</button></div>
+        <textarea id="pgn" rows="5" placeholder="1. e4 e5 2. Nf3 Nc6 …" spellcheck="false"></textarea>
+        <span class="lab" id="side2L">I played</span>
+        <div class="seg" data-for="side2" role="group" aria-labelledby="side2L"><button type="button" data-v="w"><i class="ico"><span class="pc wk"></span></i>White</button><button type="button" data-v="b"><i class="ico"><span class="pc bk"></span></i>Black</button></div>
+        <select id="side2" hidden><option value="w">White</option><option value="b">Black</option></select>
+        <button id="go" class="main">Review my game</button>
+        <p id="perr" role="alert"></p>
+      </div>
     </form>
     <div class="tab" id="t-progress" hidden></div>
 
