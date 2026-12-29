@@ -59,7 +59,7 @@ export const MARKUP = `<svg width="0" height="0" style="position:absolute" aria-
 <section class="band" id="library" data-v="library">
 <div class="mh"><div><h2>Pick an opening to master</h2><p>Lessons, challenges, quizzes and clean practice runs all raise an opening's score. Each colour is one level.</p></div><div class="big"><strong id="mall"></strong><span id="mallt"></span></div></div>
 <button id="choose" type="button" aria-expanded="false" aria-controls="chosen">Pick an opening for me</button><div id="chosen" role="region" aria-label="Your opening" tabindex="-1" hidden></div>
-<input id="find" type="search" aria-label="Search the openings" placeholder="Search 66 openings and their lines" autocomplete="off" spellcheck="false"><div class="fil"><button class="btn" data-f="all">All</button><button class="btn" data-f="w">For White</button><button class="btn" data-f="b">For Black</button><button class="btn" data-f="go">In progress</button></div>
+<input id="find" type="search" aria-label="Search the openings" placeholder="Search 78 openings and their lines" autocomplete="off" spellcheck="false"><div class="fil"><button class="btn" data-f="all">All</button><button class="btn" data-f="w">For White</button><button class="btn" data-f="b">For Black</button><button class="btn" data-f="go">In progress</button></div>
 <div id="cards"></div>
 <div class="tot" id="tot"></div>
 <details class="how"><summary>Bring in progress from the old opening trainer</summary><form id="bring"><label for="bringT">In the old trainer, press Copy my progress. Then paste it here.</label><textarea id="bringT" rows="4" spellcheck="false" autocomplete="off"></textarea><button class="btn">Add my progress</button><p id="bringM" role="status"></p></form></details>

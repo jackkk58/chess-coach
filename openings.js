@@ -4,8 +4,9 @@ import { OPS2, X2, SHOW2 } from './openings-more.js';
 import { OPS3, X3, SHOW3 } from './openings-extra.js';
 import { OPS4, X4, SHOW4 } from './openings-fourth.js';
 import { OPS5, X5, SHOW5 } from './openings-fifth.js';
+import { OPS6, X6, SHOW6 } from './openings-sixth.js';
 import { MARKUP } from './openings-markup.js';
-const both=[...OPS1,...OPS2,...OPS3,...OPS4,...OPS5],OPS=[...both.filter(o=>o.side==='w'),...both.filter(o=>o.side==='b')],X={...X1,...X2,...X3,...X4,...X5};
+const both=[...OPS1,...OPS2,...OPS3,...OPS4,...OPS5,...OPS6],OPS=[...both.filter(o=>o.side==='w'),...both.filter(o=>o.side==='b')],X={...X1,...X2,...X3,...X4,...X5,...X6};
 const host=document.getElementById('openings'),root=host.attachShadow({mode:'open'});
 root.innerHTML='<link rel="stylesheet" href="openings.css">'+MARKUP;
 // The app fills these in: Stockfish for judging and replies, a place to play on, and saving.
@@ -328,7 +329,7 @@ $('lev').onclick=e=>{const l=e.target.closest('[data-l]');if(l)return setMe(+l.d
 $('lev').addEventListener('submit',e=>{e.preventDefault();const n=parseInt($('elo').value,10);if(n>=0)setMe(n<800?0:n<1200?1:n<1800?2:3);else $('elo').focus()});
 $('recs').onclick=e=>{const b=e.target.closest('[data-r]');if(b){const v=me??0,o=recs(v)[+b.dataset.r];begin(o,v,todo(o,v))}};
 let dk='';for(let i=0;i<64;i++)if((i+(i>>3))%2)dk+=`M${i%8*45} ${(i>>3)*45}h45v45h-45z`;
-const SHOW={'italian-game':5,'ruy-lopez':5,'scotch-game':5,'vienna-game':5,'kings-gambit':3,'london-system':7,'queens-gambit':3,catalan:7,'english-opening':1,'sicilian-defence':2,'french-defence':4,'caro-kann':4,scandinavian:4,'petrov-defence':4,'slav-defence':4,'nimzo-indian':6,'kings-indian':10,grunfeld:6,...SHOW2,...SHOW3,...SHOW4,...SHOW5};
+const SHOW={'italian-game':5,'ruy-lopez':5,'scotch-game':5,'vienna-game':5,'kings-gambit':3,'london-system':7,'queens-gambit':3,catalan:7,'english-opening':1,'sicilian-defence':2,'french-defence':4,'caro-kann':4,scandinavian:4,'petrov-defence':4,'slav-defence':4,'nimzo-indian':6,'kings-indian':10,grunfeld:6,...SHOW2,...SHOW3,...SHOW4,...SHOW5,...SHOW6};
 const mini=o=>{const b=o.lines[0].pos[SHOW[o.id]].b,f=o.side==='b';return`<svg class="mini" viewBox="0 0 360 360" aria-hidden="true"><path fill="#f6e0d6" d="M0 0h360v360H0z"/><path fill="#bb5d54" d="${dk}"/>${b.map((p,i)=>{const v=f?63-i:i;return p==='.'?'':`<use href="#${col(p)}${p.toLowerCase()}" x="${v%8*45}" y="${(v>>3)*45}" width="45" height="45"/>`}).join('')}</svg>`};
 for(const o of OPS)o.svg=mini(o);
 const plain=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g,'').replace(/defense/g,'defence').replace(/[^a-z0-9]+/g,' ').trim();
