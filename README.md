@@ -2,7 +2,7 @@
 
 **Play it here: https://jackkk58.github.io/chess-coach/**
 
-Play Stockfish with a coach that explains your mistakes, learn 54 openings and solve 199 tactics puzzles, on a flat board or a 3D one. It runs entirely in the browser: no build step, no server, no account. Progress is saved in the visitor's own browser.
+Play Stockfish with a coach that explains your mistakes, learn 66 openings and solve 199 tactics puzzles, on a flat board or a 3D one. It runs entirely in the browser: no build step, no server, no account. Progress is saved in the visitor's own browser.
 
 ## Put it online with GitHub Pages
 
