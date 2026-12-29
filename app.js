@@ -23,8 +23,8 @@ function openList() {
 }
 for (const c of ['w', 'b']) $(c + 'open').innerHTML = '<option value="">Any opening</option>' + op.openings.filter(o => o.side === c).map(o => `<option value="${o.id}">${o.name}</option>`).join('');
 function modeNote() {
-  const two = $('mode').value === 'watch', a = opening($('wopen').value), b = opening($('bopen').value);
-  $('fme').hidden = $('pauseL').hidden = two; $('fwatch').hidden = !two; $('startb').textContent = two ? 'Watch the game' : 'Start new game';
+  const mode = $('mode').value, a = opening($('wopen').value), b = opening($('bopen').value);
+  $('fme').hidden = $('pauseL').hidden = mode !== 'me'; $('fwatch').hidden = mode !== 'watch'; $('ftwo').hidden = mode !== 'two'; $('startb').textContent = mode === 'watch' ? 'Watch the game' : mode === 'two' ? 'Start 1 vs 1' : 'Start new game';
   // Where the two openings call for different moves, say so.
   const n = a && b ? Math.min(a.intro, b.intro) : 0, i = a && b ? a.main.slice(0, n).findIndex((x, k) => x !== b.main[k]) : -1, usual = o => `${o.name}: ${numbered(o.main, o.intro)}.`;
   $('pairT').textContent = [a, b].filter(Boolean).map(usual).join(' ') + (i < 0 ? '' : i ? ` They part ways after ${numbered(a.main, i)}, so each AI will get as close to its own as it can.` : ' They start with different first moves, so each AI will get as close to its own as it can.');
@@ -42,6 +42,7 @@ let g = { start: START, you: 'w', level: 0, moves: [], imported: false }, at = 0
 const fenAt = n => n ? g.moves[n - 1].after : g.start;
 const turn = f => f.split(' ')[1];
 const over = f => {
+  if (g.end && f === fenAt(g.moves.length)) return g.end === 'draw' ? 'draw' : 'won'; // 1 vs 1: resigned or agreed
   const c = new Chess(f);
   if (c.isCheckmate()) return turn(f) === g.you ? 'lost' : 'won';
   const key = x => x.split(' ').slice(0, 4).join(' '), same = [g.start, ...g.moves.map(m => m.after)].filter(x => key(x) === key(f)).length;
@@ -142,6 +143,43 @@ async function watch() {
 }
 $('run').onclick = () => { if (watching()) { gen++; watchSay(); render(); } else if (over(fenAt(g.moves.length))) watchGame(g.watch); else watch(); };
 
+/* ---------- 1 vs 1: two people sharing this device ---------- */
+const nameOf = c => g.two[c] || SIDE[c];
+const faceUp = () => { if (g.two.face && !over(fenAt(g.moves.length))) side = turn(fenAt(g.moves.length)); };
+function twoGame(two) {
+  gen++; paused = false; hintStep = 0; g = { start: START, you: '', level: +$('level').value, moves: [], imported: false, two };
+  at = 0; side = 'w'; setup = false; save(); open('play'); scrollTo({ top: 0, behavior: 'smooth' }); twoSay();
+}
+function twoSay() {
+  const n = g.moves.length, live = at === n, m = g.moves[at - 1], f = fenAt(at), back = live ? [] : [['Back to the game', () => jump(n), true]];
+  if (live && over(f)) {
+    const c = new Chess(f), won = g.end && g.end !== 'draw' ? g.end : c.isCheckmate() ? m.by : null, rs = s => accuracy(g.moves.filter(x => x.by === s && x.r).map(x => x.r));
+    const how = g.end === 'draw' ? 'You both agreed to a draw.' : g.end ? `${nameOf(flipSide(won))} resigned.` : won ? `${m.san} is checkmate.` : c.isStalemate() ? `${nameOf(turn(f))} has no legal move and isn’t in check. That is stalemate.` : c.isInsufficientMaterial() ? 'Neither side has enough pieces left to give checkmate.' : c.isDrawByFiftyMoves() ? 'Fifty moves passed without a capture or a pawn move.' : 'The same position came up three times.';
+    const acc = g.checked ? ['w', 'b'].filter(s => rs(s) !== null).map(s => `${nameOf(s)} played at ${rs(s)}% accuracy.`).join(' ') + ' Step back through the moves to see what the coach thinks.' : '';
+    return say(won ? `${nameOf(won)} wins` : 'It’s a draw', [how, acc].filter(Boolean).join('\n'), [...(n && !g.checked ? [['Check both players’ moves', twoCheck]] : []), ['Rematch, swap colours', () => twoGame({ ...g.two, w: g.two.b, b: g.two.w }), true]], won ? 'won' : 'draw');
+  }
+  if (m?.r) { const [t, x] = full(m.r, m.san); return say(`${nameOf(m.by)}: ${t}`, x, back); }
+  if (!live) return say(m ? `${nameOf(m.by)} played ${m.san}` : 'Start of the game', '', back);
+  say(`${nameOf(turn(f))} to move`, new Chess(f).isCheck() ? `${m.san} is check. The king has to be made safe.` : m ? `${nameOf(m.by)} played ${m.san}.` : 'White moves first. Good luck to you both.');
+}
+function twoMove(uci) {
+  const my = ++gen, f = fenAt(g.moves.length); add(uci); save(); if (over(fenAt(at))) setup = null; twoSay(); render();
+  if (g.two.face && f && !over(fenAt(at))) setTimeout(() => { if (my === gen && at === g.moves.length) { faceUp(); render(); } }, 450); // let the move land before the board turns
+}
+async function twoCheck() {
+  if (!ready) return say('One moment', 'The chess engine is still loading. Try again shortly.', [['Back', twoSay, true]]);
+  const my = ++gen, still = () => my === gen;
+  for (const [i, m] of g.moves.entries()) {
+    if (m.r) continue; at = i + 1; say('Checking the game', `Move ${i + 1} of ${g.moves.length}`); render();
+    const r = await judge(m.before, m.u, 200, still); if (!still()) return; if (r) { m.r = r; inBook(m); m.win = m.by === 'w' ? r.win : 100 - r.win; }
+  }
+  g.checked = true; at = g.moves.length; save(); twoSay(); render();
+}
+const sure = (t, x, yes, f) => { at = g.moves.length; say(t, x, [[yes, f, true], ['Keep playing', twoSay]]); render(); };
+const stop = end => { gen++; g.end = end; at = g.moves.length; setup = null; save(); twoSay(); render(); };
+$('resign').onclick = () => { const c = turn(fenAt(g.moves.length)); sure(`${nameOf(c)}, resign?`, `${nameOf(flipSide(c))} will win the game.`, 'Yes, resign', () => stop(flipSide(c))); };
+$('drawb').onclick = () => sure('Call it a draw?', 'Only if you both agree.', 'Yes, it’s a draw', () => stop('draw'));
+
 async function bot() {
   const my = ++gen, f = fenAt(g.moves.length), t0 = Date.now();
   const u = await openingMove(f) || await pickMove(f, g.level);
@@ -155,6 +193,7 @@ async function bot() {
 }
 function takeBack() {
   if (!g.moves.length) return; gen++; paused = false; hintStep = 0;
+  if (g.two) { if (g.end) delete g.end; else g.moves.pop(); delete g.checked; g.moves.forEach(m => { delete m.r; delete m.win; }); at = g.moves.length; faceUp(); save(); twoSay(); return render(); }
   do g.moves.pop(); while (g.moves.length && turn(fenAt(g.moves.length)) !== g.you);
   g.saved = false; at = g.moves.length; save(); say('Try again', 'Before you move, look at every check, capture and threat, for both sides.'); render();
   if (turn(fenAt(at)) !== g.you) bot();
@@ -162,11 +201,12 @@ function takeBack() {
 function theoryBox() {
   const t = g.start === START && op.theory(g.moves.slice(0, at)), T = $('theory'); T.hidden = !t || !t.name; if (T.hidden) return;
   const m = g.moves[t.left], no = m && (t.left >> 1) + 1 + (t.left % 2 ? '…' : '. '), us = t.usual.length > 1 ? `Known moves there are ${t.usual.slice(0, 3).join(', ')}.` : `The known move there is ${t.usual[0]}.`;
-  T.firstChild.textContent = `Opening: ${t.name}. ` + (!m ? 'Still following your library.' : !t.usual.length ? (g.watch ? 'They' : 'You') + ' reached the end of the line in your library.' : `${g.watch ? SIDE[m.by] : m.by === g.you ? 'You' : 'Your opponent'} left it with ${no}${m.san}. ${us}`);
+  T.firstChild.textContent = `Opening: ${t.name}. ` + (!m ? 'Still following your library.' : !t.usual.length ? (g.watch || g.two ? 'They' : 'You') + ' reached the end of the line in your library.' : `${g.watch ? SIDE[m.by] : g.two ? nameOf(m.by) : m.by === g.you ? 'You' : 'Your opponent'} left it with ${no}${m.san}. ${us}`);
   T.lastChild.onclick = () => { open('openings'); op.study(t.id); };
 }
 function newGame(start = START, you) {
   if (!you && $('mode').value === 'watch') return watchGame({ w: { op: $('wopen').value, level: +$('wlevel').value }, b: { op: $('bopen').value, level: +$('blevel').value } });
+  if (!you && $('mode').value === 'two') return twoGame({ w: $('wname').value.trim(), b: $('bname').value.trim(), face: $('face').checked });
   gen++; paused = false; hintStep = 0;
   const c = you || $('colour').value; g = { start, you: c === 'r' ? (Math.random() < .5 ? 'w' : 'b') : c, level: +$('level').value, moves: [], imported: false };
   const o = !you && opening($('opening').value); if (o) { g.open = o.id; g.ai = $('who').value === 'ai'; g.you = g.ai ? flipSide(o.side) : o.side; }
@@ -174,6 +214,7 @@ function newGame(start = START, you) {
   at = 0; side = g.you; save(); open('play'); scrollTo({ top: 0, behavior: 'smooth' }); greet();
 }
 function greet() {
+  if (g.two) { twoSay(); return render(); }
   if (!ready) return;
   const f = fenAt(g.moves.length);
   if (g.imported) return summary();
@@ -208,8 +249,8 @@ $('hint').onclick = async () => {
 
 /* ---------- moving through a game ---------- */
 function jump(n) {
-  if (tab !== 'play') return; if (watching()) gen++; at = Math.max(0, Math.min(g.moves.length, n)); const m = g.moves[at - 1], live = at === g.moves.length && !g.imported;
-  if (g.watch) watchSay();
+  if (tab !== 'play') return; if (watching() || g.two) gen++; at = Math.max(0, Math.min(g.moves.length, n)); const m = g.moves[at - 1], live = at === g.moves.length && !g.imported;
+  if (g.watch) watchSay(); else if (g.two) { if (live) faceUp(); twoSay(); }
   else if (live && over(fenAt(at))) finish();
   else if (live && paused) say(...full(m.r, m.san), [['Try again', takeBack, true], ['Play on', playOn]]);
   else if (m?.r) say(...full(m.r, m.san), live || g.imported ? [] : [['Back to the game', () => jump(g.moves.length)]]);
@@ -239,7 +280,7 @@ function players(f) {
   const strip = c => {
     const you = c === g.you, foe = flipSide(c), lead = sum(c) - sum(foe), mine = g.open && !!g.ai !== you, o = g.watch ? opening(g.watch[c].op) : mine && opening(g.open);
     const took = 'qrbnp'.split('').map(t => `<span>${`<i class="ico"><span class="pc ${foe}${t}"></span></i>`.repeat(Math.max(0, FULL[t] - has(foe, t)))}</span>`).join('');
-    return `<i class="ico face"><span class="pc ${c}k"></span></i><div><b>${you ? 'You' : g.imported ? 'Opponent' : 'AI: ' + LEVELS[g.watch ? g.watch[c].level : g.level][0]}</b><small>${o ? esc(o.name) : c === 'w' ? 'White' : 'Black'}</small></div><div class="took">${lead > 0 ? took.replace(/<\/span>$/, `<b>+${lead}</b></span>`) : took}</div>${!done && turn(f) === c ? '<em>To move</em>' : ''}`;
+    return `<i class="ico face"><span class="pc ${c}k"></span></i><div><b>${g.two ? esc(nameOf(c)) : you ? 'You' : g.imported ? 'Opponent' : 'AI: ' + LEVELS[g.watch ? g.watch[c].level : g.level][0]}</b><small>${o ? esc(o.name) : g.two && !g.two[c] ? '' : c === 'w' ? 'White' : 'Black'}</small></div><div class="took">${lead > 0 ? took.replace(/<\/span>$/, `<b>+${lead}</b></span>`) : took}</div>${!done && turn(f) === c ? '<em>To move</em>' : ''}`;
   };
   $('topp').innerHTML = strip(flipSide(side)); $('botp').innerHTML = strip(side);
 }
@@ -249,14 +290,15 @@ function render(arrows = [], look) {
   keepArrows = arrows; keepLook = look;
   const f = fenAt(at), m = g.moves[at - 1], live = at === g.moves.length && !g.imported;
   if (tab === 'practice') { if (puz) show({ fen: puz.view || puz.fen, side: turn(puz.x.fen), last: puz.last, arrows, look, move: puz.busy || !(ready || puz.line) ? null : tryPuzzle }); }
-  else show({ fen: f, side, last: m && [m.u.slice(0, 2), m.u.slice(2, 4)], arrows, look, move: tab === 'play' && ready && live && !paused && turn(f) === g.you && !over(f) ? youMove : null });
+  else show({ fen: f, side, last: m && [m.u.slice(0, 2), m.u.slice(2, 4)], arrows, look, move: g.two ? (tab === 'play' && live && !over(f) ? twoMove : null) : tab === 'play' && ready && live && !paused && turn(f) === g.you && !over(f) ? youMove : null });
   $('nav').hidden = $('quickgo').hidden = tab !== 'play'; players(f);
   $('newgame').hidden = !(setup ?? !g.moves.length); $('setup').classList.toggle('main', !!(g.imported || g.moves.length && over(fenAt(g.moves.length)))); $('setup').setAttribute('aria-expanded', !$('newgame').hidden);
   const myTurn = ready && live && !paused && turn(f) === g.you && !over(f);
-  $('hint').hidden = $('undo').hidden = g.imported || !!g.watch; $('hint').disabled = !myTurn; $('undo').disabled = !ready || !g.moves.some(x => x.by === g.you);
+  $('hint').hidden = $('undo').hidden = g.imported || !!g.watch; if (g.two) $('hint').hidden = true; $('resign').hidden = $('drawb').hidden = !g.two || !g.moves.length || !!over(fenAt(g.moves.length)); $('hint').disabled = !myTurn; $('undo').disabled = g.two ? !g.moves.length : !ready || !g.moves.some(x => x.by === g.you);
   $('fromhere').hidden = !(g.imported || g.watch && !watching()) || !!over(f);
   $('watchbar').hidden = tab !== 'play' || !g.watch; $('run').textContent = watching() ? 'Pause' : over(fenAt(g.moves.length)) ? 'Watch another' : 'Resume'; $('run').disabled = !ready; document.querySelector('main').classList.toggle('watch', !!g.watch);
   if (tab !== 'play') return;
+  $('ask').hidden = !sample || !!g.two && !over(fenAt(g.moves.length)); // no outside help during a 1 vs 1 game
   const first = turn(g.start) === 'b' ? 1 : 0, no = +g.start.split(' ')[5], mark = { blunder: '??', mistake: '?', inaccuracy: '?!' };
   let h = '';
   g.moves.forEach((x, i) => { const k = i + first; if (!i || k % 2 === 0) h += `${i ? '</div>' : ''}<div><span>${no + (k >> 1)}${k % 2 ? '…' : ''}</span>`; h += `<button data-i="${i + 1}"${i + 1 === at ? ' aria-current="true"' : ''}>${esc(x.san)}${x.r && mark[x.r.kind] ? ` <b>${mark[x.r.kind]}</b>` : ''}</button>`; });
@@ -266,9 +308,9 @@ function render(arrows = [], look) {
 }
 $('moves').onclick = e => { const b = e.target.closest('button'); if (b) jump(+b.dataset.i); };
 function graph() {
-  const s = $('graph'), P = g.moves.map((m, i) => m.r ? [i + 1, m.r.win] : m.win !== undefined ? [i + 1, m.win] : null).filter(Boolean), H = 84; s.style.display = P.length < 2 ? 'none' : 'block'; const W = s.clientWidth; if (P.length < 2 || !W) return;
+  const s = $('graph'), P = g.moves.map((m, i) => m.win !== undefined ? [i + 1, m.win] : m.r ? [i + 1, m.r.win] : null).filter(Boolean), H = 84; s.style.display = P.length < 2 ? 'none' : 'block'; const W = s.clientWidth; if (P.length < 2 || !W) return;
   const n = g.moves.length, X = i => i / n * W, Y = w => 4 + (100 - w) / 100 * (H - 8), pts = P.map(([i, w]) => `${X(i)},${Y(w)}`).join(' ');
-  s.innerHTML = `<rect width="${W}" height="${H}" rx="6" fill="var(--soft)"/><polygon points="${X(P[0][0])},${H} ${pts} ${X(P.at(-1)[0])},${H}" fill="var(--dk)" opacity=".55"/><line x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="var(--mute)" stroke-dasharray="3 4"/><line x1="${X(at)}" x2="${X(at)}" y2="${H}" stroke="var(--blue)" stroke-width="2"/><text x="8" y="18" font-size="13" fill="var(--ink)">${g.watch ? 'White’s' : 'Your'} winning chances</text>`;
+  s.innerHTML = `<rect width="${W}" height="${H}" rx="6" fill="var(--soft)"/><polygon points="${X(P[0][0])},${H} ${pts} ${X(P.at(-1)[0])},${H}" fill="var(--dk)" opacity=".55"/><line x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="var(--mute)" stroke-dasharray="3 4"/><line x1="${X(at)}" x2="${X(at)}" y2="${H}" stroke="var(--blue)" stroke-width="2"/><text x="8" y="18" font-size="13" fill="var(--ink)">${g.watch || g.two ? 'White’s' : 'Your'} winning chances</text>`;
 }
 $('graph').onclick = e => { const b = $('graph').getBoundingClientRect(); jump(Math.round((e.clientX - b.left) / b.width * g.moves.length)); };
 const ro = new ResizeObserver(() => { if (tab === 'play') graph(); }); ro.observe($('side'));
@@ -439,11 +481,11 @@ async function ask(q) {
     const a = ready && !new Chess(f).isGameOver() ? await analyse(f, 600) : null;
     const top = [...items.values()].filter(x => x.type === 'mistake' && x.tag).map(x => x.tag).slice(-20);
     const r = await sample(`You are a friendly chess coach for an improving player. Answer in at most 120 words of plain text, no Markdown. Give the reason and one habit or thing to look for. Trust the engine lines below over your own calculation, and don't claim tactics that they or the board don't support.
-${!pr && g.watch ? 'The player is watching two AIs play each other.' : `Player has ${me === 'w' ? 'White' : 'Black'}.`} Position (FEN): ${f}
+${!pr && g.watch ? 'The player is watching two AIs play each other.' : !pr && g.two ? 'Two people have just finished a game against each other on one device.' : `Player has ${me === 'w' ? 'White' : 'Black'}.`} Position (FEN): ${f}
 Board:\n${new Chess(f).ascii()}
 Moves so far: ${pr ? 'practice puzzle' : g.moves.slice(0, at).map(x => x.san).join(' ') || 'none'}
 ${!pr && g.start === START && op.theory(g.moves.slice(0, at))?.name ? 'Opening: ' + op.theory(g.moves.slice(0, at)).name + '\n' : ''}Side to move: ${turn(f) === 'w' ? 'White' : 'Black'}. Engine's best lines for the side to move: ${a ? a.lines.map(l => `${sanLine(f, l.pv).join(' ')} (${l.mate !== undefined ? 'mate in ' + l.mate : (l.cp / 100).toFixed(1)})`).join(' | ') : 'none'}
-${m ? `Last move: ${m.san} by ${g.watch ? SIDE[m.by] : m.by === me ? 'the player' : 'the opponent'}. ${m.r ? `Verdict: ${m.r.kind}. ${m.r.why} Best was ${m.r.bestSan}.` : ''}` : ''}
+${m ? `Last move: ${m.san} by ${g.watch || !me ? SIDE[m.by] : m.by === me ? 'the player' : 'the opponent'}. ${m.r ? `Verdict: ${m.r.kind}. ${m.r.why} Best was ${m.r.bestSan}.` : ''}` : ''}
 Player's recent kinds of mistake: ${top.join(', ') || 'unknown'}
 Question: ${q}${pr ? '\nThis is a puzzle they are still solving, about ' + (THEMES.find(t => t[0] === puz.x.k)?.[1] || 'finding a better move') + ': guide them without naming the move, unless they ask for it.' : ''}`, { signal: ac.signal, cache: false, onText: ({ text }) => { if (asking === ac) out.textContent = text; } });
     if (asking === ac) out.textContent = r.text;
@@ -465,23 +507,23 @@ document.querySelector('nav').onclick = e => {
   const t = e.target.closest('button')?.dataset.tab; if (!t || t === tab) return; const from = tab; open(t); scrollTo(0, 0);
   if (t === 'play') { if (stalled || from === 'practice' || !msg) { stalled = false; const m = g.moves.at(-1); if (paused) jump(g.moves.length); else { at = g.moves.length; render(); if (m?.by === g.you && !over(m.after) && !g.imported) bot(); greetQuiet(); } } }
 };
-function greetQuiet() { if (g.imported) summary(); else if (g.watch) watchSay(); else if (over(fenAt(at))) finish(); else say(turn(fenAt(at)) === g.you ? 'Your move' : 'Your opponent is thinking'); }
+function greetQuiet() { if (g.imported) summary(); else if (g.watch) watchSay(); else if (g.two) twoSay(); else if (over(fenAt(at))) finish(); else say(turn(fenAt(at)) === g.you ? 'Your move' : 'Your opponent is thinking'); }
 
 openList();
-for (const i of ['level', 'colour', 'who', 'opening', 'pause', 'side2', 'mode', 'wlevel', 'wopen', 'blevel', 'bopen', 'speed']) { if (i === 'opening') openList(); const e = $(i), k = 'chess-coach-' + i, p = e.type === 'checkbox' ? 'checked' : 'value'; try { const s = JSON.parse(localStorage.getItem(k)); if (s !== null) e[p] = s; } catch {} e.addEventListener('change', () => { try { localStorage.setItem(k, JSON.stringify(e[p])); } catch {} }); }
+for (const i of ['level', 'colour', 'who', 'opening', 'pause', 'side2', 'mode', 'wlevel', 'wopen', 'blevel', 'bopen', 'speed', 'wname', 'bname', 'face']) { if (i === 'opening') openList(); const e = $(i), k = 'chess-coach-' + i, p = e.type === 'checkbox' ? 'checked' : 'value'; try { const s = JSON.parse(localStorage.getItem(k)); if (s !== null) e[p] = s; } catch {} e.addEventListener('change', () => { try { localStorage.setItem(k, JSON.stringify(e[p])); } catch {} }); }
 openNote();
 
 function start(d) {
   let s = d?.g ? d : null; if (!s) try { s = JSON.parse(localStorage.getItem('chess-coach-game')); } catch {}
-  if (s?.g?.moves) { g = s.g; at = g.moves.length; side = g.you || 'w'; const m = g.moves.at(-1); paused = !g.imported && m?.by === g.you && m.r?.loss >= 10 && $('pause').checked && !over(m.after); }
+  if (s?.g?.moves) { g = s.g; at = g.moves.length; side = g.you || (g.two?.face ? turn(fenAt(at)) : 'w'); const m = g.moves.at(-1); paused = !g.imported && m?.by === g.you && m.r?.loss >= 10 && $('pause').checked && !over(m.after); }
   if (d?.pgn) $('pgn').value = d.pgn; if (d?.q) $('q').value = d.q;
-  say('Setting up the board', 'Loading the chess engine…'); op.start(d?.op); open(d?.tab || 'play');
+  say('Setting up the board', 'Loading the chess engine…'); op.start(d?.op); open(d?.tab || 'play'); if (g.two && tab === 'play') greet();
   connect(() => { lists(); sync(); });
-  load(n => { if (!ready) $('ctext').textContent = `Loading the chess engine: ${(n / 1048576).toFixed(1)} MB`; }).then(() => {
+  load(n => { if (!ready && msg.t === 'Setting up the board') $('ctext').textContent = `Loading the chess engine: ${(n / 1048576).toFixed(1)} MB`; }).then(() => {
     ready = true;
     if (tab === 'practice') { puz = null; nextPuzzle(); } else if (tab === 'openings' && msg.t !== 'Setting up the board') render(); else if (paused) jump(at); else { greet(); render(); }
-  }).catch(() => say('The engine didn’t start', 'Reload the page to try again. If it keeps failing, try another browser.'));
-  window.claude?.use('sample').then(x => { sample = x; if (x && !$('coach').hidden) $('ask').hidden = false; }).catch(() => {});
+  }).catch(() => g.two || say('The engine didn’t start', 'Reload the page to try again. If it keeps failing, try another browser.'));
+  window.claude?.use('sample').then(x => { sample = x; if (x && !$('coach').hidden && !g.two) $('ask').hidden = false; else if (x && tab === 'play') render(keepArrows, keepLook); }).catch(() => {});
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ g, tab, op: op.snapshot(), pgn: $('pgn').value, q: $('q').value }));
 if (hot?.ready) hot.ready(start); else start(hot?.data);

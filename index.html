@@ -29,7 +29,7 @@
 </header>
 <main>
   <section id="left" aria-label="Chessboard">
-    <div id="quickgo"><button data-go="me"><svg aria-hidden="true"><use href="#pp"/></svg>Play the AI</button><button data-go="watch"><svg aria-hidden="true"><use href="#pk"/></svg>Watch AI vs AI</button></div>
+    <div id="quickgo"><button data-go="me"><svg aria-hidden="true"><use href="#pp"/></svg>Play the AI</button><button data-go="two"><svg aria-hidden="true"><use href="#kn"/></svg>1 vs 1</button><button data-go="watch"><svg aria-hidden="true"><use href="#pk"/></svg>AI vs AI</button></div>
     <div class="who" id="topp"></div>
     <div id="boardwrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg><div id="promo" hidden></div><button id="home3" type="button" hidden>Reset view</button></div>
     <div class="who" id="botp"></div>
@@ -44,10 +44,10 @@
     <div id="coach" aria-live="polite"><svg class="pic" aria-hidden="true"><use href="#pk"/></svg><h2 id="ctitle">Setting up the board</h2><p id="ctext"></p><div id="cbtns" class="row"></div></div>
 
     <div class="tab" id="t-play">
-      <div class="row" id="gamebtns"><button id="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.500 10.900c.6.500 1 1.300 1 2.100h5c0-.8.4-1.600 1-2.100A6 6 0 0012 3z"/></svg>Hint</button><button id="undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 016 6"/></svg>Take back</button><button id="fromhere" hidden>Play from here</button><button id="setup" aria-expanded="false" aria-controls="newgame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New game</button></div>
+      <div class="row" id="gamebtns"><button id="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.500 10.900c.6.500 1 1.300 1 2.100h5c0-.8.4-1.600 1-2.100A6 6 0 0012 3z"/></svg>Hint</button><button id="undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 016 6"/></svg>Take back</button><button id="drawb" hidden>Draw</button><button id="resign" hidden>Resign</button><button id="fromhere" hidden>Play from here</button><button id="setup" aria-expanded="false" aria-controls="newgame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New game</button></div>
       <form id="newgame">
         <h2>New game</h2>
-        <div class="wide"><div class="seg" data-for="mode" role="group" aria-label="Who plays"><button type="button" data-v="me">Me vs AI</button><button type="button" data-v="watch">AI vs AI</button></div><select id="mode" hidden><option value="me">Me vs AI</option><option value="watch">AI vs AI</option></select></div>
+        <div class="wide"><div class="seg" data-for="mode" role="group" aria-label="Who plays"><button type="button" data-v="me">Me vs AI</button><button type="button" data-v="two">1 vs 1</button><button type="button" data-v="watch">AI vs AI</button></div><select id="mode" hidden><option value="me">Me vs AI</option><option value="two">1 vs 1</option><option value="watch">AI vs AI</option></select></div>
         <div class="fields wide" id="fme">
         <label class="wide">Opponent<select id="level"></select></label>
         <div class="wide"><span class="lab" id="colourL">You play</span><div class="seg" data-for="colour" role="group" aria-labelledby="colourL"><button type="button" data-v="w"><i class="ico"><span class="pc wk"></span></i>White</button><button type="button" data-v="b"><i class="ico"><span class="pc bk"></span></i>Black</button><button type="button" data-v="r">Random</button></div><select id="colour" hidden><option value="w">White</option><option value="b">Black</option><option value="r">Random</option></select></div>
@@ -66,6 +66,12 @@
           <label>Opening<select id="bopen"></select></label>
         </fieldset>
         <p class="wide" id="pairT"></p>
+        </div>
+        <div class="fields wide" id="ftwo" hidden>
+        <p class="wide">Two people take turns on this device. The coach stays quiet until the game is over.</p>
+        <label>White’s name<input id="wname" type="text" maxlength="16" placeholder="White" autocomplete="off"></label>
+        <label>Black’s name<input id="bname" type="text" maxlength="16" placeholder="Black" autocomplete="off"></label>
+        <label class="check"><input type="checkbox" id="face" checked> Turn the board to face whoever is moving</label>
         </div>
         <button class="main" id="startb">Start new game</button>
         <label class="check" id="pauseL"><input type="checkbox" id="pause" checked> Stop me after a mistake so I can try again</label>

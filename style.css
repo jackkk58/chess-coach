@@ -116,3 +116,7 @@ main[data-tab=import] #side{background:none;box-shadow:none;padding:0;color:#fff
 #boardwrap.in3d{box-shadow:none;aspect-ratio:1/.88}.in3d #board{opacity:0}.in3d #arrows{visibility:hidden}.in3d #promo{border-radius:16px}
 #home3{position:absolute;z-index:5;top:-14px;right:-14px;min-height:44px;padding:4px 14px;background:#fff;color:#822b38;box-shadow:0 4px 0 #41131a80}#no3{color:#fff;margin:10px 0 0}
 #newgame #pickop{background:var(--card);box-shadow:inset 0 0 0 2px var(--gold)}
+/* 1 vs 1 */
+#quickgo button:nth-child(2){box-shadow:inset 0 -4px 0 #d79a10}#quickgo button:nth-child(2) svg{fill:#d79a10}
+#ftwo input[type=text]{width:100%;min-width:0;border-color:transparent;font-weight:700}#ftwo p{margin:0}
+@media(max-width:480px){#quickgo{gap:6px}#quickgo button{gap:4px;padding-inline:4px;font-size:16px;white-space:nowrap}#quickgo svg{width:22px;height:22px}#newgame .seg button{padding-inline:4px}}
