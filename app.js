@@ -183,6 +183,7 @@ function greet() {
   say('Your move', g.moves.length ? 'Picking up where you left off.' : g.open && g.ai ? `Your opponent will play the ${opening(g.open).name}. The usual moves are ${numbered(opening(g.open).main, opening(g.open).intro)}, so start with ${opening(g.open).main[0]}.` : g.open ? `Play the ${opening(g.open).name}. I’ll answer with moves from your lessons for as long as you follow them.` : 'Play a move and I’ll tell you what I think of it. In the opening, aim for the centre, bring out knights and bishops, and castle early.');
   const my = gen; analyse(f, 600, () => my === gen);
 }
+$('pickop').onclick = () => { const c = $('colour').value; open('openings'); op.decide(c); };
 $('newgame').onsubmit = e => { e.preventDefault(); newGame(); };
 $('undo').onclick = takeBack;
 // The two buttons above the board open the new-game form on the right choice.
@@ -419,7 +420,7 @@ op.hooks.judge = (f, u) => ready ? judge(f, u, 500).catch(() => null) : Promise.
 op.hooks.reply = f => ready ? pickMove(f, +$('level').value).catch(() => null) : Promise.resolve(null);
 op.hooks.play = (ucis, you, id) => {
   gen++; paused = false; g = { start: START, you, level: +$('level').value, moves: [], imported: false, open: id }; ucis.forEach(add);
-  at = g.moves.length; side = you; save(); open('play'); scrollTo({ top: 0, behavior: 'smooth' }); greet(); if (turn(fenAt(at)) === you && !over(fenAt(at))) say('Your move', 'Carry on from here. I’ll check every move.');
+  at = g.moves.length; side = you; save(); open('play'); scrollTo({ top: 0, behavior: 'smooth' }); greet(); if (at && turn(fenAt(at)) === you && !over(fenAt(at))) say('Your move', 'Carry on from here. I’ll check every move.');
 };
 // Opening progress is one saved row, sent a moment after it changes and only once the saved copy has been read.
 let sendT, lastSeen;

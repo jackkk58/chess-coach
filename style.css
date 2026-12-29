@@ -115,3 +115,4 @@ main[data-tab=import] #side{background:none;box-shadow:none;padding:0;color:#fff
 #b3{position:absolute;inset:-19px;width:calc(100% + 38px);height:calc(100% + 38px);z-index:4;cursor:grab;touch-action:none}#b3:active{cursor:grabbing}#boardwrap:not(.in3d) #b3{display:none}
 #boardwrap.in3d{box-shadow:none;aspect-ratio:1/.88}.in3d #board{opacity:0}.in3d #arrows{visibility:hidden}.in3d #promo{border-radius:16px}
 #home3{position:absolute;z-index:5;top:-14px;right:-14px;min-height:44px;padding:4px 14px;background:#fff;color:#822b38;box-shadow:0 4px 0 #41131a80}#no3{color:#fff;margin:10px 0 0}
+#newgame #pickop{background:var(--card);box-shadow:inset 0 0 0 2px var(--gold)}

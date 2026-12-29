@@ -337,6 +337,19 @@ function cards(){root.querySelectorAll('[data-f]').forEach(b=>b.setAttribute('ar
   $('cards').innerHTML=OPS.filter(hits).sort((a,b)=>q.length?named(b)-named(a):0).filter(o=>filt==='all'||o.side===filt||(filt==='go'&&mastery(o)>0&&mastery(o)<.9999)).map(o=>{const p=pct(mastery(o));
     return`<div class="card ${o===O?'here':''} ${p&&p<100?'going':''}" style="--e:${LEV[Math.max(0,LEV.findIndex((x,v)=>part(o,v)<1))].c}"><button class="open" data-o="${o.id}">${o.svg}<b>${o.n}</b><div class="nmr"><span>${o.side==='w'?'White':'Black'}, ${rank(p)}${dues([o]).length?`, <span class="du">${dues([o]).length} due</span>`:''}</span><strong>${p}%</strong></div><div class="mb" role="img" aria-label="${LEV.map((x,v)=>x.n+' '+pct(part(o,v))+'%').join(', ')}">${LEV.map((x,v)=>`<i style="--c:${x.c};--w:${pct(part(o,v))}%"></i>`).join('')}</div></button><button class="nxt" data-x="${o.id}">${esc(after(o).x)}</button></div>`}).join('')||`<p class="none">${q.length?'No opening here matches that. Try a shorter word, or tap All.':'Nothing in progress yet. Start any lesson and it will show up here.'}</p>`}
 $('find').oninput=cards;
+// "Pick an opening for me": carry on with one already started, else the best fit for the player's level. Each press of Another one moves down the list.
+const ASK=[['w','I play White'],['e','Black against e4'],['d','Black against d4']],FAV=['italian-game','caro-kann','queens-gambit-declined'];let ask='w',nth=0;
+function choice(){const v=me??0,first=o=>o.lines[0].mv[0][0],all=OPS.filter(o=>ask==='w'?o.side==='w':o.side==='b'&&first(o)===ask+'4'),score=o=>(begun(o,v)&&todo(o,v)?-20:todo(o,v)?0:20)+Math.abs(FIT[o.lv]-Math.min(v,2))*2-FAV.includes(o.id);
+  const a=all.map((o,i)=>[o,score(o)+i/100]).sort((x,y)=>x[1]-y[1]).map(x=>x[0]);return a[nth%a.length]}
+function chosen(){const o=choice(),v=me??0,t=todo(o,v),l=o.lines[0].mv.slice(0,Math.max(4,Math.min(SHOW[o.id],8))).map((m,i)=>(i%2?'':i/2+1+'. ')+m[0]).join(' ');
+  $('chosen').innerHTML=`<div class="fil" role="group" aria-label="What is it for?">${ASK.map(([k,n])=>`<button class="btn" data-ask="${k}" aria-pressed="${k===ask}">${n}</button>`).join('')}</div>
+<div class="res">${o.svg}<div><h3>${esc(o.n)}</h3><p>${begun(o,v)&&t?'You have already started this one, so carry on with it.':!t?`You have finished its ${LEV[v].n} level. Play it to keep it fresh.`:{Beginner:'Good for beginners. ',Improver:'A step up from the beginner openings. ',Adventurous:'Sharp and tricky. ',Advanced:'Best for experienced players. '}[o.lv]+esc(o.about)}</p><p class="mv">${l}</p></div></div>
+<div class="acts">${t?`<button class="btn main" data-do="learn">${what(o,v)}</button>`:''}<button class="btn${t?'':' main'}" data-do="play">Play it against the AI</button><button class="btn" data-do="next">Another one</button></div>`}
+const ask_=on=>{$('chosen').hidden=!on;$('choose').setAttribute('aria-expanded',on);if(on)chosen()};
+$('choose').onclick=()=>{const on=$('chosen').hidden;nth=0;ask_(on)};
+$('chosen').onclick=e=>{const b=e.target.closest('button');if(!b)return;const {ask:a,do:d}=b.dataset;if(a||d==='next'){if(a){ask=a;nth=0}else nth++;chosen();$('chosen').querySelector(a?`[data-ask=${a}]`:'[data-do=next]').focus({preventScroll:true});return}
+  const o=choice(),v=me??0;ask_(false);if(d==='learn')begin(o,v,todo(o,v));else hooks.play([],o.side,o.id)};
+export const decide=c=>{view('library');nth=0;ask=c==='b'?'e':'w';ask_(true);$('chosen').scrollIntoView({block:'center'});$('chosen').focus({preventScroll:true})};
 root.querySelector('.fil').onclick=e=>{const b=e.target.closest('[data-f]');if(b){filt=b.dataset.f;cards()}};
 $('cards').onclick=e=>{const g=e.target.closest('[data-x]');if(g){const o=OPS.find(o=>o.id===g.dataset.x),n=after(o);
   if(n.t)return begin(o,n.v,n.t);side=o.side;pick(o,n.l.i,'drill');return view('study')}
