@@ -27,7 +27,24 @@ function draw() {
     const [x, y] = at(u.slice(0, 2)), [X, Y] = at(u.slice(2, 4)), d = Math.hypot(X - x, Y - y), h = [(X - x) / d, (Y - y) / d], bx = X - h[0] * .38, by = Y - h[1] * .38;
     return `<g fill="${col}" stroke="${col}" opacity=".85"><line x1="${x}" y1="${y}" x2="${bx}" y2="${by}" stroke-width=".16"/><path stroke="none" d="M${X} ${Y}L${bx - h[1] * .24} ${by + h[0] * .24}L${bx + h[1] * .24} ${by - h[0] * .24}Z"/></g>`;
   }).join('');
+  draw3();
 }
+/* The 3D view: the same position on a board you can turn. The flat board stays underneath for keyboards and screen readers. */
+let d3 = null, on3 = false;
+function draw3() {
+  if (!on3 || !d3) return;
+  const c = new Chess(v.fen), all = c.board().flat().filter(Boolean), f = document.activeElement;
+  d3.draw({ side: v.side, last: v.last, look: v.look, arrows: v.arrows, sel, pieces: all.map(p => [p.square, p.color + p.type]), to: sel ? c.moves({ square: sel, verbose: true }) : [],
+    check: c.isCheck() && all.find(p => p.type === 'k' && p.color === c.turn())?.square, focus: B.contains(f) && f.matches(':focus-visible') && f.dataset.s });
+}
+const target = s => !!sel && !!s && new Chess(v.fen).moves({ square: sel, verbose: true }).some(m => m.to === s);
+const pick = { mine: s => !!s && mine(s), target, tap: s => s ? tap(s) : pick.select(null), go, select: s => { sel = s; draw(); }, first: (a, b) => target(a) ? a : target(b) ? b : a || b };
+export async function set3d(want) {
+  if (want && !d3) d3 = (await import('./board3d.js')).create($('boardwrap'), { pick, turned: x => { $('home3').hidden = !x; } });
+  on3 = want; $('boardwrap').classList.toggle('in3d', want); $('home3').hidden = true; draw(); if (want) d3.home();
+}
+$('home3').onclick = () => d3.home();
+for (const t of ['focusin', 'focusout']) B.addEventListener(t, () => setTimeout(draw3));
 const mine = s => { const p = v.move && new Chess(v.fen).get(s); return p && p.color === new Chess(v.fen).turn(); };
 function go(from, to, dragged) {
   const ms = new Chess(v.fen).moves({ square: from, verbose: true }).filter(m => m.to === to);

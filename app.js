@@ -4,7 +4,7 @@ import { judge, accuracy, mv, sanLine, NAME } from './coach.js';
 import { items, put, connect, synced } from './store.js';
 import * as op from './openings.js';
 import { PUZZLES } from './puzzles.js';
-import { show } from './board.js';
+import { show, set3d } from './board.js';
 const $ = i => document.getElementById(i), BLUE = '#1559b7', DARK = '#241013', START = new Chess().fen();
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
@@ -218,6 +218,15 @@ function jump(n) {
 }
 $('first').onclick = () => jump(0); $('prev').onclick = () => jump(at - 1); $('next').onclick = () => jump(at + 1); $('last').onclick = () => jump(g.moves.length);
 $('flip').onclick = () => { side = side === 'w' ? 'b' : 'w'; render(); };
+// 3D board: loaded the first time it is switched on, and remembered on this device.
+const view3 = async on => {
+  const b = $('view3'); b.disabled = true; if (on) b.textContent = '…';
+  try { await set3d(on); try { localStorage.setItem('chess-coach-3d', on ? '1' : ''); } catch {} }
+  catch (e) { console.warn('No 3D', e); on = false; b.title = 'The 3D board could not start on this device.'; $('no3').hidden = false; }
+  b.disabled = false; b.textContent = on ? '2D' : '3D'; b.setAttribute('aria-pressed', on);
+};
+$('view3').onclick = () => view3($('view3').getAttribute('aria-pressed') !== 'true');
+try { if (localStorage.getItem('chess-coach-3d')) view3(true); } catch {}
 addEventListener('keydown', e => { if (e.target.closest('input,textarea,select,#moves')) return; if (e.key === 'ArrowLeft') jump(at - 1); if (e.key === 'ArrowRight') jump(at + 1); });
 
 // The strips above and below the board: who is playing, what they are playing, and what they have taken.

@@ -2,7 +2,7 @@
 
 **Play it here: https://jackkk58.github.io/chess-coach/**
 
-Play Stockfish with a coach that explains your mistakes, learn 54 openings and solve 199 tactics puzzles. It runs entirely in the browser: no build step, no server, no account. Progress is saved in the visitor's own browser.
+Play Stockfish with a coach that explains your mistakes, learn 54 openings and solve 199 tactics puzzles, on a flat board or a 3D one. It runs entirely in the browser: no build step, no server, no account. Progress is saved in the visitor's own browser.
 
 ## Put it online with GitHub Pages
 
@@ -19,5 +19,6 @@ This site as a whole is shared under the GNU GPL version 3 (see `LICENSE`), beca
 
 - [Stockfish.js](https://github.com/nmrugg/stockfish.js), GPLv3. Source code is at that address.
 - Chess pieces by Colin M.L. Burnett, via [chessground](https://github.com/lichess-org/chessground), GPLv3.
+- [Three.js](https://github.com/mrdoob/three.js), MIT, trimmed to what the 3D board needs (see `three-LICENSE.txt`).
 - [chess.js](https://github.com/jhlywa/chess.js), BSD 2-Clause (see `chess.js-LICENSE.txt`).
 - Alegreya Sans, SIL Open Font License (see `fonts/LICENSE.txt`).

@@ -31,12 +31,13 @@
   <section id="left" aria-label="Chessboard">
     <div id="quickgo"><button data-go="me"><svg aria-hidden="true"><use href="#pp"/></svg>Play the AI</button><button data-go="watch"><svg aria-hidden="true"><use href="#pk"/></svg>Watch AI vs AI</button></div>
     <div class="who" id="topp"></div>
-    <div id="boardwrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg><div id="promo" hidden></div></div>
+    <div id="boardwrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg><div id="promo" hidden></div><button id="home3" type="button" hidden>Reset view</button></div>
     <div class="who" id="botp"></div>
     <div id="nav">
       <button id="first" aria-label="First move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5l-8 7 8 7"/></svg></button><button id="prev" aria-label="Previous move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-8 7 8 7"/></svg></button><button id="next" aria-label="Next move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l8 7-8 7"/></svg></button><button id="last" aria-label="Latest move"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l8 7-8 7"/></svg></button>
-      <button id="flip" aria-label="Flip the board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"/></svg></button>
+      <button id="view3" type="button" aria-pressed="false" aria-label="3D board">3D</button><button id="flip" aria-label="Flip the board"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"/></svg></button>
     </div>
+    <p id="no3" hidden>The 3D board could not start here. The normal board still works.</p>
     <div id="watchbar" hidden><button id="run" class="main"></button><div class="seg" data-for="speed" role="group" aria-label="Speed"><button type="button" data-v="2600">Slow</button><button type="button" data-v="1300">Normal</button><button type="button" data-v="250">Fast</button></div><select id="speed" hidden><option value="2600">Slow</option><option value="1300">Normal</option><option value="250">Fast</option></select></div>
   </section>
   <section id="side">
