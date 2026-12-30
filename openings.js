@@ -383,6 +383,7 @@ export function theory(moves){
   const same=hit.filter(x=>x.l.mv[0][0]===moves[0].san);if(same.length)hit=same;const os=[...new Set(hit.map(x=>x.o))],out=moves[last+1];
   return{name:os.length>3?'':os.map(o=>o.n).join(' or ')+(hit.length===1?', '+hit[0].l.n:''),id:os.length>3?null:os[0].id,left:out?last+1:-1,usual:out?known_moves(out.before):[]}}
 export const study=id=>{const o=OPS.find(o=>o.id===id);if(o&&o!==O)pick(o);view('study')};
+export const next=go=>{const v=me??0,o=recs(v)[0]||OPS[0],t=todo(o,v)||'learn';return go?begin(o,v,t):{name:o.n,what:todo(o,v)?what(o,v):'Practise it again'}};
 export const reviewDue=()=>{const d=dues()[0];if(d)review(...d)};
 export const stats=()=>({due:dues().length,mastery:pct(OPS.reduce((t,o)=>t+mastery(o),0)/OPS.length),top:OPS.map(o=>[o.n,pct(mastery(o))]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).slice(0,6)});
 export const snapshot=()=>snap();

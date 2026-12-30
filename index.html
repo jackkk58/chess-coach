@@ -24,10 +24,18 @@
 <header>
   <h1><svg aria-hidden="true"><use href="#kn"/></svg>Chess coach</h1>
   <nav aria-label="Sections">
-    <button data-tab="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M9 21c.5-5 1-7 1-9h4c0 2 .5 4 1 9M12 12a4 4 0 100-8 4 4 0 000 8z"/></svg>Play</button><button data-tab="openings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.600-5-2-9-2v14c4 0 7 .4 9 2 2-1.600 5-2 9-2V4c-4 0-7 .4-9 2zM12 6v14"/></svg>Openings <span id="odue"></span></button><button data-tab="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8z"/></svg>Practice <span id="due"></span></button><button data-tab="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5"/></svg>Review</button><button data-tab="progress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V12M10 20V5M16 20v-6M21 20H3"/></svg>Progress</button>
+    <button data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg>Home</button><button data-tab="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M9 21c.5-5 1-7 1-9h4c0 2 .5 4 1 9M12 12a4 4 0 100-8 4 4 0 000 8z"/></svg>Play</button><button data-tab="openings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.600-5-2-9-2v14c4 0 7 .4 9 2 2-1.600 5-2 9-2V4c-4 0-7 .4-9 2zM12 6v14"/></svg>Openings <span id="odue"></span></button><button data-tab="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8z"/></svg>Practice <span id="due"></span></button><button data-tab="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5"/></svg>Review</button><button data-tab="progress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V12M10 20V5M16 20v-6M21 20H3"/></svg>Progress</button>
   </nav>
 </header>
-<main>
+<section id="home" hidden>
+  <div class="hero"><div class="say"><h2 id="hT">Ready for a game?</h2><p id="hX">Play the AI and a coach explains your mistakes as you go.</p><div class="row"><button id="hGo">Play now</button><button id="hNew" hidden>New game</button></div></div><div id="hboard" aria-hidden="true"></div></div>
+  <h2>Play</h2>
+  <div class="tiles three" id="hplay"><button class="tile" data-go="me" style="--c:#2e9e5b"><b>Play the AI</b><span>Six strengths</span><svg class="pic" aria-hidden="true"><use href="#pp"/></svg></button><button class="tile" data-go="two" style="--c:#d79a10"><b>1 vs 1</b><span>Share this device</span><svg class="pic" aria-hidden="true"><use href="#kn"/></svg></button><button class="tile" data-go="watch" style="--c:#8b4fd1"><b>AI vs AI</b><span>Sit back and watch</span><svg class="pic" aria-hidden="true"><use href="#pk"/></svg></button></div>
+  <h2>Get better</h2>
+  <div class="tiles four" id="hlearn"><button class="tile" data-h="lesson" style="--c:#2f7fd6"><b>Openings</b><span id="hL"></span><svg class="pic" aria-hidden="true"><use href="#pb"/></svg></button><button class="tile" data-h="puzzles" style="--c:#f2b705"><b>Puzzles</b><span id="hP"></span><svg class="pic" aria-hidden="true"><use href="#kn"/></svg></button><button class="tile" data-h="mine" style="--c:#d93a32"><b>Your mistakes</b><span id="hM"></span><svg class="pic" aria-hidden="true"><use href="#pr"/></svg></button><button class="tile" data-h="review" style="--c:#8b4fd1"><b>Review a game</b><span>Paste one from Chess.com or Lichess</span><svg class="pic" aria-hidden="true"><use href="#pq"/></svg></button></div>
+  <div id="hprog" hidden></div>
+</section>
+<main hidden>
   <section id="left" aria-label="Chessboard">
     <div id="quickgo"><button data-go="me"><svg aria-hidden="true"><use href="#pp"/></svg>Play the AI</button><button data-go="two"><svg aria-hidden="true"><use href="#kn"/></svg>1 vs 1</button><button data-go="watch"><svg aria-hidden="true"><use href="#pk"/></svg>AI vs AI</button></div>
     <div class="who" id="topp"></div>
@@ -45,8 +53,9 @@
 
     <div class="tab" id="t-play">
       <div class="row" id="gamebtns"><button id="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.500 10.900c.6.500 1 1.300 1 2.100h5c0-.8.4-1.600 1-2.100A6 6 0 0012 3z"/></svg>Hint</button><button id="undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 016 6"/></svg>Take back</button><button id="drawb" hidden>Draw</button><button id="resign" hidden>Resign</button><button id="fromhere" hidden>Play from here</button><button id="setup" aria-expanded="false" aria-controls="newgame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New game</button></div>
-      <form id="newgame">
-        <h2>New game</h2>
+      <div id="shade" hidden></div>
+      <form id="newgame" tabindex="-1" aria-label="New game">
+        <h2>New game</h2><button type="button" id="shut" aria-label="Close">×</button>
         <div class="wide"><div class="seg" data-for="mode" role="group" aria-label="Who plays"><button type="button" data-v="me">Me vs AI</button><button type="button" data-v="two">1 vs 1</button><button type="button" data-v="watch">AI vs AI</button></div><select id="mode" hidden><option value="me">Me vs AI</option><option value="two">1 vs 1</option><option value="watch">AI vs AI</option></select></div>
         <div class="fields wide" id="fme">
         <label class="wide">Opponent<select id="level"></select></label>

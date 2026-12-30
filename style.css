@@ -120,3 +120,23 @@ main[data-tab=import] #side{background:none;box-shadow:none;padding:0;color:#fff
 #quickgo button:nth-child(2){box-shadow:inset 0 -4px 0 #d79a10}#quickgo button:nth-child(2) svg{fill:#d79a10}
 #ftwo input[type=text]{width:100%;min-width:0;border-color:transparent;font-weight:700}#ftwo p{margin:0}
 @media(max-width:480px){#quickgo{gap:6px}#quickgo button{gap:4px;padding-inline:4px;font-size:16px;white-space:nowrap}#quickgo svg{width:22px;height:22px}#newgame .seg button{padding-inline:4px}}
+/* Home */
+#home{padding:26px var(--side) 28px;display:grid;gap:14px}#home>h2,#hprog h2{font-size:26px;letter-spacing:-.02em;margin:14px 0 0}h1{cursor:pointer}
+.hero{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;min-height:clamp(300px,46vh,440px);border-radius:24px;background:var(--gold);color:var(--night);box-shadow:0 22px 40px #250a0e66}
+.say{padding:34px 0 34px clamp(20px,4vw,52px);position:relative;z-index:2}.say h2{font-size:clamp(34px,5vw,60px);line-height:1;letter-spacing:-.03em;margin:0 0 12px;text-wrap:balance}.say p{font-size:19px;line-height:1.35;max-width:26em;margin:0 0 20px}
+.say button{min-height:52px;padding-inline:26px;font-size:19px;background:#28161817;color:var(--night)}.say #hGo{background:var(--night);color:#fff;box-shadow:0 4px 0 #0000004d}.say #hGo:active{transform:translateY(3px);box-shadow:none}
+#hboard{position:absolute;left:56%;top:50%;width:min(52%,620px);aspect-ratio:1;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);transform:translateY(-50%) rotate(-9deg);box-shadow:0 0 0 3px #fff6,0 0 0 16px var(--deep),0 24px 40px 14px #5a1d2773}#hboard>span{position:relative;background:var(--li)}#hboard>.d{background:var(--dk)}
+.three{grid-template-columns:repeat(3,minmax(0,1fr))}.four{grid-template-columns:repeat(4,minmax(0,1fr))}#home .tile span{padding-right:44px}
+.strip{width:100%;display:flex;flex-wrap:wrap;gap:10px 40px;align-items:center;margin-top:14px;padding:16px 20px;border-radius:16px;background:#41131a8c;color:#fff;border:1px solid #ffffff26;text-align:left}.strip span{font-weight:500;display:flex;align-items:baseline;gap:8px}.strip b{font-size:32px;font-weight:800;line-height:1;color:var(--gold)}.strip em{font-style:normal;margin-left:auto;text-decoration:underline;text-underline-offset:3px}
+#t-progress{position:relative}#t-progress .rev{position:absolute;right:0;top:0}
+#shut{display:none}
+@media(max-width:900px){.four{grid-template-columns:1fr 1fr}nav button{padding-inline:9px}}
+@media(max-width:680px){#home{padding-top:12px;gap:10px}#home>h2,#hprog h2{font-size:23px;margin-top:10px}.hero{grid-template-columns:minmax(0,1fr);min-height:0;align-items:end;border-radius:20px}.say{padding:196px 18px 20px}.say h2{font-size:36px;margin-bottom:8px}.say p{font-size:17px;margin-bottom:14px}.say .row button{flex:1 1 auto}
+#hboard{left:50%;top:-46%;width:124%;transform:translateX(-50%) rotate(-9deg);-webkit-mask:none}.say::before{content:"";position:absolute;z-index:-1;inset:176px -20px -20px;background:var(--gold);box-shadow:0 -8px 22px #5a1d2766}
+.three{gap:8px}.three .tile{min-height:104px;padding:12px 10px 18px}.three .tile b{font-size:17px}.three .tile span{display:none}.three .tile .pic{width:46px;height:46px}
+.strip{gap:12px 0;padding:14px 8px}.strip span{flex:1;flex-direction:column;align-items:center;gap:2px;text-align:center;font-size:14px;line-height:1.15}.strip em{display:none}
+nav [data-tab=import]{display:none}
+/* the new-game sheet */
+#shade{position:fixed;z-index:30;inset:0;background:#1b0d10a6}#newgame{position:fixed;z-index:31;inset:auto 0 0;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -14px 40px #1b0d1080;outline:0;animation:up .22s ease-out}#newgame h2{font-size:26px;line-height:44px;grid-column:1/-1;grid-row:1}
+#newgame #shut{display:block;grid-column:2;grid-row:1;justify-self:end;width:44px;padding:0;font-size:28px;line-height:1;background:var(--card)}#newgame #startb{position:sticky;bottom:0;z-index:1}}
+@keyframes up{from{transform:translateY(60%)}}@media(prefers-reduced-motion:reduce){#newgame{animation:none!important}}
