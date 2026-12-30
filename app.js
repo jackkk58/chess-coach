@@ -1,5 +1,6 @@
 import { Chess } from './chess.js';
 import { load, think, analyse, score, win } from './engine.js';
+import * as voice from './voice.js';
 import { explain, judge, accuracy, mv, sanLine, NAME } from './coach.js';
 import { items, put, connect, synced } from './store.js';
 import * as op from './openings.js';
@@ -53,7 +54,7 @@ function add(uci) {
   g.moves.push({ u: uci, san: m.san, before: m.before, after: m.after, by: m.color }); at = g.moves.length; hintStep = 0;
 }
 function save() { try { localStorage.setItem('chess-coach-game', JSON.stringify({ g, at })); } catch {} }
-const say = (t, x = '', btns = [], tone = '') => { why = null; msg = { t, x, btns, tone }; coach(); }; // tone colours the card: won, lost or draw
+const say = (t, x = '', btns = [], tone = '') => { why = null; msg = { t, x, btns, tone }; coach(); if (!/^(Checking|Good$|Reviewing|Looking again|Setting up|One moment|Your opponent is thinking)/.test(t)) voice.speak(t + '. ' + x, { still: () => !$('coach').hidden, polite: !!g.watch && tab === 'play' }); }; // tone colours the card: won, lost or draw
 // "Explain why" walks through a mistake on the board. o.hide keeps the answer back until it is asked for; o.end is the last row of buttons.
 let why = null;
 const whyBtn = (m, o) => m?.r?.loss >= 5 && m.r.kind !== 'book' ? [['Explain why', () => explainWhy(m.before, m.u, m.r, o)]] : [];
@@ -554,7 +555,7 @@ ${!pr && g.start === START && op.theory(g.moves.slice(0, at))?.name ? 'Opening: 
 ${m ? `Last move: ${m.san} by ${g.watch || !me ? SIDE[m.by] : m.by === me ? 'the player' : 'the opponent'}. ${m.r ? `Verdict: ${m.r.kind}. ${m.r.why} Best was ${m.r.bestSan}.` : ''}` : ''}
 Player's recent kinds of mistake: ${top.join(', ') || 'unknown'}
 Question: ${q}${pr ? '\nThis is a puzzle they are still solving, about ' + (THEMES.find(t => t[0] === puz.x.k)?.[1] || 'finding a better move') + ': guide them without naming the move, unless they ask for it.' : ''}`, { signal: ac.signal, cache: false, onText: ({ text }) => { if (asking === ac) out.textContent = text; } });
-    if (asking === ac) out.textContent = r.text;
+    if (asking === ac) { out.textContent = r.text; voice.speak(r.text, { still: () => !$('ask').hidden }); }
   } catch (e) { if (asking !== ac) return; if (e?.code === 'not_granted') { $('ask').hidden = true; sample = null; } else out.textContent = e?.code === 'rate_limited' ? 'You’ve asked a lot just now. Wait a minute, then ask again.' : 'No answer came back. Try asking again.'; }
 }
 $('ask').onsubmit = e => { e.preventDefault(); ask($('q').value); };
@@ -599,6 +600,7 @@ function resume() { fresh = stalled = false; if (paused) jump(g.moves.length); e
 document.querySelector('nav').onclick = e => { const t = e.target.closest('button')?.dataset.tab; if (t && t !== tab) go(t); };
 document.querySelector('h1').onclick = () => { if (tab !== 'home') go('home'); };
 function go(t) {
+  if (t !== tab) voice.hush();
   if (t === 'play' && (stalled || tab === 'practice')) why = null;
   const from = tab, was = fresh; open(t); scrollTo(0, 0); if (t !== 'play' || was || !(stalled || from === 'practice' || !msg)) return;
   stalled = false; const m = g.moves.at(-1); if (paused) return jump(g.moves.length);
@@ -626,3 +628,28 @@ function start(d) {
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ g, tab, op: op.snapshot(), pgn: $('pgn').value, q: $('q').value }));
 if (hot?.ready) hot.ready(start); else start(hot?.data);
+
+/* ---------- the coach's voice ---------- */
+{
+  const B = $('vbtn'), D = $('vbox'), hello = 'This is your chess coach. I’ll read my advice out loud.', bad = () => { $('verr').hidden = false; };
+  const paint = () => {
+    B.setAttribute('aria-pressed', voice.set.on); B.setAttribute('aria-label', voice.set.on ? 'Coach’s voice: on' : 'Coach’s voice: off'); $('von').textContent = voice.set.on ? 'Turn the voice off' : 'Turn the voice on'; $('von').classList.toggle('main', !voice.set.on); $('vmore').hidden = !voice.set.on;
+    const v = voice.voices(); $('vname').replaceChildren(...v.map(x => new Option(`${x.name.replace(/^(Microsoft|Google) /, '')} (${x.lang.replace('_', '-')})`, x.name))); if (v.some(x => x.name === voice.set.name)) $('vname').value = voice.set.name; $('vname').closest('label').hidden = v.length < 2;
+    for (const b of $('vrate').children) b.setAttribute('aria-pressed', +b.dataset.r === voice.set.rate);
+  };
+  const test = () => { $('verr').hidden = true; voice.speak(hello, { failed: bad }); };
+  B.hidden = !voice.able; voice.onVoices(paint); paint();
+  B.onclick = () => { paint(); D.showModal(); };
+  D.onclick = e => { if (e.target === D) D.close(); }; $('vshut').onclick = () => D.close();
+  $('von').onclick = () => { voice.keep({ on: !voice.set.on }); paint(); if (voice.set.on) setTimeout(test); };
+  $('vname').onchange = e => { voice.keep({ name: e.target.value }); test(); };
+  $('vrate').onclick = e => { const b = e.target.closest('button'); if (b) { voice.keep({ rate: +b.dataset.r }); paint(); test(); } };
+  $('vagain').onclick = test;
+  // The opening lessons write into their own card, so listen for it changing.
+  const card = $('openings').shadowRoot?.getElementById('say'), seen = () => tab === 'openings' && !!card.offsetParent; let last = '', t;
+  const read = () => {
+    const c = card.cloneNode(true); c.querySelectorAll('button,svg,input,select').forEach(x => x.remove()); while (c.firstElementChild && !/^H/.test(c.firstElementChild.tagName) && c.querySelector('h2')) c.firstElementChild.remove(); c.querySelectorAll('h1,h2,h3,p,div,b,li').forEach(x => x.append('\n'));
+    const x = c.textContent.replace(/[ \t]+/g, ' ').trim(); if (!seen()) return void (last = ''); if (x && x !== last) voice.speak(x, { still: seen }); last = x;
+  };
+  if (card) { const soon = () => { clearTimeout(t); t = setTimeout(read, 120); }; new MutationObserver(soon).observe(card, { childList: true, subtree: true, characterData: true }); new ResizeObserver(() => seen() ? soon() : last = '').observe(card); }
+}
