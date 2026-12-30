@@ -1,6 +1,6 @@
 import { Chess } from './chess.js';
 import { load, think, analyse, score, win } from './engine.js';
-import { judge, accuracy, mv, sanLine, NAME } from './coach.js';
+import { explain, judge, accuracy, mv, sanLine, NAME } from './coach.js';
 import { items, put, connect, synced } from './store.js';
 import * as op from './openings.js';
 import { PUZZLES } from './puzzles.js';
@@ -53,8 +53,27 @@ function add(uci) {
   g.moves.push({ u: uci, san: m.san, before: m.before, after: m.after, by: m.color }); at = g.moves.length; hintStep = 0;
 }
 function save() { try { localStorage.setItem('chess-coach-game', JSON.stringify({ g, at })); } catch {} }
-const say = (t, x = '', btns = [], tone = '') => { msg = { t, x, btns, tone }; coach(); }; // tone colours the card: won, lost or draw
+const say = (t, x = '', btns = [], tone = '') => { why = null; msg = { t, x, btns, tone }; coach(); }; // tone colours the card: won, lost or draw
+// "Explain why" walks through a mistake on the board. o.hide keeps the answer back until it is asked for; o.end is the last row of buttons.
+let why = null;
+const whyBtn = (m, o) => m?.r?.loss >= 5 && m.r.kind !== 'book' ? [['Explain why', () => explainWhy(m.before, m.u, m.r, o)]] : [];
+async function explainWhy(fen, u, r, o = {}) {
+  const old = msg, my = gen, t = tab;
+  if (!r.pv) { // reviewed before this existed: look at the move again
+    say('Looking again', 'One moment.'); render(); const mine = msg; r = ready && await judge(fen, u, 500, () => msg === mine).catch(() => null); if (msg !== mine || my !== gen || t !== tab) return;
+    if (!r?.pv) { say(old.t, old.x, old.btns, old.tone); return render(); }
+  }
+  const all = explain(fen, u, r), steps = o.solve ? all.filter(x => !x.best) : all; if (o.solve) steps.at(-1).x += all.tip;
+  const done = () => { say(old.t, old.x, old.btns, old.tone); render(o.arrows?.() || []); };
+  const go = i => {
+    const x = steps[i], next = steps[i + 1], reveal = o.hide && next?.best, end = !next ? o.end : null, focus = $('cbtns').contains(document.activeElement);
+    say(x.t, x.x, [...(reveal ? [...o.end.slice(0, 1), ['Better move', () => go(i + 1)]] : next ? [['Next', () => go(i + 1), true]] : end || []), ...(i ? [['Back', () => go(i - 1)]] : []), ...(end || reveal ? [] : [['Close', done]])]);
+    why = { ...x, n: `Step ${i + 1} of ${o.hide && !x.best ? steps.length - 1 : steps.length}` }; coach(); render(); if (focus) $('cbtns').firstChild?.focus({ preventScroll: true });
+  };
+  go(0); if (phone.matches) scrollTo({ top: 0, behavior: 'smooth' });
+}
 function coach() {
+  $('coach').toggleAttribute('data-why', !!why); document.querySelector('main').classList.toggle('why', !!why); $('cstep').textContent = why?.n || '';
   $('coach').dataset.tone = msg.tone; $('ctitle').textContent = msg.t; $('ctext').textContent = msg.x;
   $('cbtns').replaceChildren(...msg.btns.map(([l, f, main]) => { const b = document.createElement('button'); b.textContent = l; b.onclick = f; if (main) b.className = 'main'; return b; }));
 }
@@ -89,12 +108,13 @@ async function youMove(uci) {
   if (over(m.after)) { setup = null; render(); return finish(); }
   if (r && r.loss >= 10 && $('pause').checked) {
     paused = true;
-    say(`${m.san} ${HEAD[r.kind]}`, r.why + '\nCan you find something better?', [['Try again', takeBack, true], ['Show me the answer', () => { say(...full(r, m.san), [['Try again', takeBack, true], ['Play on', playOn]]); render([[r.best, BLUE]]); }], ['Play on', playOn]]);
+    say(`${m.san} ${HEAD[r.kind]}`, r.why + '\nCan you find something better?', [['Try again', takeBack, true], ...whyBtn(m, { hide: true, end: [['Try again', takeBack, true], ['Play on', playOn]], arrows: () => r.reply ? [[r.reply, DARK]] : [] }), ['Show me the answer', () => { say(...full(r, m.san), pausedBtns(m)); render([[r.best, BLUE]]); }], ['Play on', playOn]]);
     return render(r.reply ? [[r.reply, DARK]] : []);
   }
-  if (r) say(...full(r, m.san)); render(); bot();
+  if (r) say(...full(r, m.san), whyBtn(m)); render(); bot();
 }
-function playOn() { paused = false; const r = g.moves.at(-1)?.r; at = g.moves.length; if (r) say(...full(r, g.moves.at(-1).san)); render(); bot(); }
+const pausedBtns = m => [['Try again', takeBack, true], ...whyBtn(m, { end: [['Try again', takeBack, true], ['Play on', playOn]], arrows: () => [[m.r.best, BLUE]] }), ['Play on', playOn]];
+function playOn() { paused = false; const r = g.moves.at(-1)?.r; at = g.moves.length; if (r) say(...full(r, g.moves.at(-1).san), whyBtn(g.moves.at(-1))); render(); bot(); }
 async function pickMove(f, level) {
   const lv = LEVELS[level][1]; if (!lv.t) return (await think(f, { ms: 600, elo: lv.elo })).best;
   const { lines } = await think(f, { n: 12, ms: 250, depth: 8 }), top = Math.max(...lines.map(score));
@@ -158,7 +178,7 @@ function twoSay() {
     const acc = g.checked ? ['w', 'b'].filter(s => rs(s) !== null).map(s => `${nameOf(s)} played at ${rs(s)}% accuracy.`).join(' ') + ' Step back through the moves to see what the coach thinks.' : '';
     return say(won ? `${nameOf(won)} wins` : 'It’s a draw', [how, acc].filter(Boolean).join('\n'), [...(n && !g.checked ? [['Check both players’ moves', twoCheck]] : []), ['Rematch, swap colours', () => twoGame({ ...g.two, w: g.two.b, b: g.two.w }), true]], won ? 'won' : 'draw');
   }
-  if (m?.r) { const [t, x] = full(m.r, m.san); return say(`${nameOf(m.by)}: ${t}`, x, back); }
+  if (m?.r) { const [t, x] = full(m.r, m.san); return say(`${nameOf(m.by)}: ${t}`, x, [...whyBtn(m, { arrows: () => [[m.r.best, BLUE]] }), ...back]); }
   if (!live) return say(m ? `${nameOf(m.by)} played ${m.san}` : 'Start of the game', '', back);
   say(`${nameOf(turn(f))} to move`, new Chess(f).isCheck() ? `${m.san} is check. The king has to be made safe.` : m ? `${nameOf(m.by)} played ${m.san}.` : 'White moves first. Good luck to you both.');
 }
@@ -255,8 +275,8 @@ function jump(n) {
   if (tab !== 'play') return; if (watching() || g.two) gen++; at = Math.max(0, Math.min(g.moves.length, n)); const m = g.moves[at - 1], live = at === g.moves.length && !g.imported;
   if (g.watch) watchSay(); else if (g.two) { if (live) faceUp(); twoSay(); }
   else if (live && over(fenAt(at))) finish();
-  else if (live && paused) say(...full(m.r, m.san), [['Try again', takeBack, true], ['Play on', playOn]]);
-  else if (m?.r) say(...full(m.r, m.san), live || g.imported ? [] : [['Back to the game', () => jump(g.moves.length)]]);
+  else if (live && paused) say(...full(m.r, m.san), pausedBtns(m));
+  else if (m?.r) say(...full(m.r, m.san), [...whyBtn(m, { arrows: () => [[m.r.best, BLUE]] }), ...(live || g.imported ? [] : [['Back to the game', () => jump(g.moves.length)]])]);
   else if (m) say(m.san, live ? 'Your move.' : 'Your opponent’s move.', live ? [] : g.imported ? [] : [['Back to the game', () => jump(g.moves.length)]]);
   else if (g.imported) summary(); else say('Start of the game', live ? '' : 'Step forward to replay the moves, or jump back to where you were.', live ? [] : [['Back to the game', () => jump(g.moves.length), true]]);
   render(m?.r?.loss >= 5 ? [[m.r.best, BLUE]] : []);
@@ -293,7 +313,8 @@ function render(arrows = [], look) {
   keepArrows = arrows; keepLook = look;
   const f = fenAt(at), m = g.moves[at - 1], live = at === g.moves.length && !g.imported;
   const ph = tab === 'practice' && puz && byId.get(puz.x.id); $('phead').hidden = !ph; if (ph) $('phead').innerHTML = `<b>${puz.daily ? 'Today’s puzzle' : pset === 'mix' && !puz.graded ? 'Mixed puzzle' : THEMES.find(t => t[0] === ph.k)[1]}</b><span>Rating ${ph.est ? 'about ' : ''}${ph.r}</span><em class="l${ph.lev}">${LEVEL_NAMES[ph.lev]}</em>`;
-  if (tab === 'practice') { if (puz) show({ fen: puz.view || puz.fen, side: turn(puz.x.fen), last: puz.last, arrows, look, move: puz.busy || !(ready || puz.line) ? null : tryPuzzle }); }
+  if (why) show({ fen: why.fen, side: tab === 'practice' ? turn(puz.x.fen) : side, last: why.last, arrows: why.arrow ? [[why.arrow[0], why.arrow[1] === 'best' ? BLUE : DARK]] : [], move: null });
+  else if (tab === 'practice') { if (puz) show({ fen: puz.view || puz.fen, side: turn(puz.x.fen), last: puz.last, arrows, look, move: puz.busy || !(ready || puz.line) ? null : tryPuzzle }); }
   else show({ fen: f, side, last: m && [m.u.slice(0, 2), m.u.slice(2, 4)], arrows, look, move: g.two ? (tab === 'play' && live && !over(f) ? twoMove : null) : tab === 'play' && ready && live && !paused && turn(f) === g.you && !over(f) ? youMove : null });
   $('nav').hidden = tab !== 'play'; $('quickgo').hidden = tab !== 'play' || phone.matches && g.moves.length > 0 && !over(fenAt(g.moves.length)); players(f); if (tab === 'home') home();
   $('newgame').hidden = !(setup ?? (!phone.matches && !g.moves.length)); $('shade').hidden = !phone.matches || $('newgame').hidden; $('setup').classList.toggle('main', !!(g.imported || g.moves.length && over(fenAt(g.moves.length)))); $('setup').setAttribute('aria-expanded', !$('newgame').hidden);
@@ -444,7 +465,8 @@ async function tryPuzzle(u) {
   if (!ready) { p.view = null; p.busy = false; say('One moment', 'The engine is still loading. Try that move again shortly.', [['Show solution', showPuzzle]]); return render(); }
   say('Checking ' + m.san); render();
   const r = await judge(p.fen, u, 600, still); if (!still() || !r) return;
-  const again = (t, text) => { say(t, text, [['Try again', () => { p.view = null; p.busy = false; p.last = null; prompt('Try again'); render(); }, true], ['Show solution', showPuzzle]]); };
+  const redo = ['Try again', () => { p.view = null; p.busy = false; p.last = null; prompt('Try again'); render(); }, true], end = [redo, ['Show solution', showPuzzle]], before = p.fen;
+  const again = (t, text) => { say(t, text, [redo, ...(r.loss >= 5 ? [['Explain why', () => explainWhy(before, u, r, { solve: true, end, arrows: () => r.reply ? [[r.reply, DARK]] : [] })]] : []), ['Show solution', showPuzzle]]); };
   if (n) {
     const b = new Chess(m.after).isGameOver() ? null : (await analyse(m.after, 600, still)); if (!still()) return; const d = b?.lines[0].mate;
     if (d < 0 && -d <= n - 1) { p.line = [...p.line.slice(0, p.i), u, ...b.lines[0].pv]; return carryOn(); }
@@ -577,6 +599,7 @@ function resume() { fresh = stalled = false; if (paused) jump(g.moves.length); e
 document.querySelector('nav').onclick = e => { const t = e.target.closest('button')?.dataset.tab; if (t && t !== tab) go(t); };
 document.querySelector('h1').onclick = () => { if (tab !== 'home') go('home'); };
 function go(t) {
+  if (t === 'play' && (stalled || tab === 'practice')) why = null;
   const from = tab, was = fresh; open(t); scrollTo(0, 0); if (t !== 'play' || was || !(stalled || from === 'practice' || !msg)) return;
   stalled = false; const m = g.moves.at(-1); if (paused) return jump(g.moves.length);
   at = g.moves.length; render(); if (m?.by === g.you && !over(m.after) && !g.imported) bot(); greetQuiet();
