@@ -58,7 +58,7 @@ const fromSan=(s,t)=>{const all=legal(s);return all.find(m=>san(s,m,all).replace
 const key=s=>s.b.join('')+s.t+s.c;
 const PC='pnrq';
 const icon=k=>`<svg class="ic" viewBox="0 0 45 45" aria-hidden="true"><use href="#${PC[k]}"/></svg>`;
-const LEV=[{n:'Beginner',e:'0–800',f:'Basic moves and opening principles',c:'#2e9e5b'},{n:'Intermediate',e:'800–1200',f:'Main lines, development and common traps',c:'#f2b705'},{n:'Advanced',e:'1200–1800',f:'Variations, tactics and strategic plans',c:'#d93a32'},{n:'Expert',e:'1800+',f:'Deep theory, preparation and rare variations',c:'#8b4fd1'}];
+const LEV=[{n:'Beginner',e:'0–800',f:'Basic moves and opening principles',c:'#2e9e5b'},{n:'Intermediate',e:'800–1200',f:'Main lines, development and common traps',c:'#e8b93a'},{n:'Advanced',e:'1200–1800',f:'Variations, tactics and strategic plans',c:'#d93a32'},{n:'Expert',e:'1800+',f:'Deep theory, preparation and rare variations',c:'#8b4fd1'}];
 /*BUILD*/
 const book=new Map(),addBook=(s,sn,o,l,ply)=>{const k=key(s);if(!book.has(k))book.set(k,new Map());const m=book.get(k);if(!m.has(sn))m.set(sn,[]);m.get(sn).push(o.n+', '+l.n)};
 // Every book move with its note, for the rest of the app: position -> move -> [{o, l, note}]
@@ -150,7 +150,7 @@ function drawBoard(anim){
     h+=`<button data-i="${i}" class="${c}" tabindex="${v?-1:0}" aria-label="${sq(i)}${p==='.'?'':(col(p)==='w'?' white ':' black ')+NAMES[p.toLowerCase()]}">${f?'':`<small>${sq(i)[1]}</small>`}${r===7?`<small class="f">${sq(i)[0]}</small>`:''}${p==='.'?'':pieceSvg(p)}</button>`}
   let ar=[];if(wrong)ar=wrong.r&&arrow?[wrong.r]:[];else if(hint>1&&hm)ar=[hm];else if(arrow&&mode==='learn'&&!done()&&(mine()||!auto))ar=[L.m[ply]];else if(arrow&&mode==='free'){const b=book.get(key(s));if(b)ar=[...b.keys()].map(t=>fromSan(s,t))}
   const xy=i=>{const v=flip?63-i:i;return[v%8*10+5,(v>>3)*10+5]};
-  h+=`<svg id="arrows" viewBox="0 0 80 80" aria-hidden="true"><defs><marker id="hd" viewBox="0 0 4 4" refX="2.200" refY="2" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0l4 2-4 2z" fill="#1559b7"/></marker></defs>${ar.map(m=>{const [a,b]=xy(m.f),[c,d]=xy(m.t);return`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="#1559b7" stroke-width="1.500" opacity=".8" marker-end="url(#hd)"/>`}).join('')}</svg>`;
+  h+=`<svg id="arrows" viewBox="0 0 80 80" aria-hidden="true"><defs><marker id="hd" viewBox="0 0 4 4" refX="2.200" refY="2" markerWidth="3" markerHeight="3" orient="auto"><path d="M0 0l4 2-4 2z" fill="#3ddc68"/></marker></defs>${ar.map(m=>{const [a,b]=xy(m.f),[c,d]=xy(m.t);return`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="#3ddc68" stroke-width="1.500" opacity=".8" marker-end="url(#hd)"/>`}).join('')}</svg>`;
   const foc=root.activeElement?.dataset?.i;$('board').innerHTML=h;
   if(foc!=null)at(foc)?.focus({preventScroll:true});
   if(anim&&last&&!calm.matches){const go=(f,t)=>{const el=at(t)?.querySelector('.pf');if(!el)return;const [a,b]=xy(f),[c,d]=xy(t),w=$('board').clientWidth/80;el.parentNode.style.zIndex=4;el.animate([{transform:`translate(${(a-c)*w}px,${(b-d)*w}px)`},{transform:'none'}],{duration:180,easing:'ease-out'}).onfinish=()=>{if(el.parentNode)el.parentNode.style.zIndex=''}};
@@ -330,7 +330,7 @@ $('lev').addEventListener('submit',e=>{e.preventDefault();const n=parseInt($('el
 $('recs').onclick=e=>{const b=e.target.closest('[data-r]');if(b){const v=me??0,o=recs(v)[+b.dataset.r];begin(o,v,todo(o,v))}};
 let dk='';for(let i=0;i<64;i++)if((i+(i>>3))%2)dk+=`M${i%8*45} ${(i>>3)*45}h45v45h-45z`;
 const SHOW={'italian-game':5,'ruy-lopez':5,'scotch-game':5,'vienna-game':5,'kings-gambit':3,'london-system':7,'queens-gambit':3,catalan:7,'english-opening':1,'sicilian-defence':2,'french-defence':4,'caro-kann':4,scandinavian:4,'petrov-defence':4,'slav-defence':4,'nimzo-indian':6,'kings-indian':10,grunfeld:6,...SHOW2,...SHOW3,...SHOW4,...SHOW5,...SHOW6};
-const mini=o=>{const b=o.lines[0].pos[SHOW[o.id]].b,f=o.side==='b';return`<svg class="mini" viewBox="0 0 360 360" aria-hidden="true"><path fill="#f6e0d6" d="M0 0h360v360H0z"/><path fill="#bb5d54" d="${dk}"/>${b.map((p,i)=>{const v=f?63-i:i;return p==='.'?'':`<use href="#${col(p)}${p.toLowerCase()}" x="${v%8*45}" y="${(v>>3)*45}" width="45" height="45"/>`}).join('')}</svg>`};
+const mini=o=>{const b=o.lines[0].pos[SHOW[o.id]].b,f=o.side==='b';return`<svg class="mini" viewBox="0 0 360 360" aria-hidden="true"><path fill="#9fb1c0" d="M0 0h360v360H0z"/><path fill="#2f5673" d="${dk}"/>${b.map((p,i)=>{const v=f?63-i:i;return p==='.'?'':`<use href="#${col(p)}${p.toLowerCase()}" x="${v%8*45}" y="${(v>>3)*45}" width="45" height="45"/>`}).join('')}</svg>`};
 for(const o of OPS)o.svg=mini(o);
 const plain=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g,'').replace(/defense/g,'defence').replace(/[^a-z0-9]+/g,' ').trim();
 function cards(){root.querySelectorAll('[data-f]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===filt));

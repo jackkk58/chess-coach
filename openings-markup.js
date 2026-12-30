@@ -1,7 +1,7 @@
 // The Openings section's HTML.
 export const MARKUP = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-<linearGradient id="gw" x1="0" x2="1" y1="0" y2=".35"><stop offset=".35" stop-color="#fff"/><stop offset="1" stop-color="#ead3d7"/></linearGradient>
-<linearGradient id="gb" x1="0" x2="1" y1="0" y2=".35"><stop offset="0" stop-color="#714d52"/><stop offset=".6" stop-color="#3b2024"/></linearGradient>
+<linearGradient id="gw" x1="0" x2="1" y1="0" y2=".35"><stop offset=".35" stop-color="#fff"/><stop offset="1" stop-color="#1c3b4e"/></linearGradient>
+<linearGradient id="gb" x1="0" x2="1" y1="0" y2=".35"><stop offset="0" stop-color="#3a5a6d"/><stop offset=".6" stop-color="#0f2a3c"/></linearGradient>
 <g id="base"><path d="M10.5 39.5c0-3.4 1.6-5 4-5h16c2.400 0 4 1.600 4 5z"/></g>
 <symbol id="p" viewBox="0 0 45 45"><ellipse class="sh" cx="23.500" cy="39.800" rx="14.500" ry="2.600"/><path d="M17.500 34.500c1.200-4 2.600-7 2.900-12.500h4.200c.3 5.500 1.700 8.500 2.900 12.500z"/><path d="M16 22.800c0-1.500 2.500-2.400 6.500-2.400s6.500.9 6.500 2.400z"/><circle cx="22.500" cy="14.800" r="5.700"/><path d="M12.500 39.500c0-3.400 1.600-5 4-5h12c2.400 0 4 1.600 4 5z"/></symbol>
 <symbol id="r" viewBox="0 0 45 45"><ellipse class="sh" cx="23.500" cy="39.800" rx="14.500" ry="2.600"/><path d="M15 34.500l1.300-16h12.400l1.300 16z"/><path d="M12 8h5v3.300h3.200V8h4.600v3.300H28V8h5v7.500l-3.300 3H15.300l-3.300-3z"/><use href="#base"/></symbol>

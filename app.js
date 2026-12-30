@@ -5,7 +5,7 @@ import { items, put, connect, synced } from './store.js';
 import * as op from './openings.js';
 import { PUZZLES } from './puzzles.js';
 import { show, set3d } from './board.js';
-const $ = i => document.getElementById(i), BLUE = '#1559b7', DARK = '#241013', START = new Chess().fen();
+const $ = i => document.getElementById(i), BLUE = '#3ddc68', DARK = '#ff6b6b', START = new Chess().fen();
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 // t: how loosely it picks among its candidate moves, in centipawns. elo: Stockfish's own strength limit.
@@ -292,6 +292,7 @@ let keepArrows = [], keepLook;
 function render(arrows = [], look) {
   keepArrows = arrows; keepLook = look;
   const f = fenAt(at), m = g.moves[at - 1], live = at === g.moves.length && !g.imported;
+  const ph = tab === 'practice' && puz && byId.get(puz.x.id); $('phead').hidden = !ph; if (ph) $('phead').innerHTML = `<b>${puz.daily ? 'Today’s puzzle' : pset === 'mix' && !puz.graded ? 'Mixed puzzle' : THEMES.find(t => t[0] === ph.k)[1]}</b><span>Rating ${ph.est ? 'about ' : ''}${ph.r}</span><em class="l${ph.lev}">${LEVEL_NAMES[ph.lev]}</em>`;
   if (tab === 'practice') { if (puz) show({ fen: puz.view || puz.fen, side: turn(puz.x.fen), last: puz.last, arrows, look, move: puz.busy || !(ready || puz.line) ? null : tryPuzzle }); }
   else show({ fen: f, side, last: m && [m.u.slice(0, 2), m.u.slice(2, 4)], arrows, look, move: g.two ? (tab === 'play' && live && !over(f) ? twoMove : null) : tab === 'play' && ready && live && !paused && turn(f) === g.you && !over(f) ? youMove : null });
   $('nav').hidden = tab !== 'play'; $('quickgo').hidden = tab !== 'play' || phone.matches && g.moves.length > 0 && !over(fenAt(g.moves.length)); players(f); if (tab === 'home') home();
@@ -316,7 +317,7 @@ function graph() {
   s.innerHTML = `<rect width="${W}" height="${H}" rx="6" fill="var(--soft)"/><polygon points="${X(P[0][0])},${H} ${pts} ${X(P.at(-1)[0])},${H}" fill="var(--dk)" opacity=".55"/><line x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="var(--mute)" stroke-dasharray="3 4"/><line x1="${X(at)}" x2="${X(at)}" y2="${H}" stroke="var(--blue)" stroke-width="2"/><text x="8" y="18" font-size="13" fill="var(--ink)">${g.watch || g.two ? 'White’s' : 'Your'} winning chances</text>`;
 }
 $('graph').onclick = e => { const b = $('graph').getBoundingClientRect(); jump(Math.round((e.clientX - b.left) / b.width * g.moves.length)); };
-const ro = new ResizeObserver(() => { if (tab === 'play') graph(); }); ro.observe($('side'));
+const ro = new ResizeObserver(() => { if (tab === 'play') graph(); else if (tab === 'practice') rateLine(stats().h); }); ro.observe($('side'));
 
 /* ---------- review a pasted game ---------- */
 const tone = a => a >= 85 ? 'won' : a >= 65 ? 'draw' : 'lost';
@@ -349,23 +350,47 @@ const THEMES = [
   ['mate1', 'Checkmate in 1', 'Look at every check. For each one, ask whether the king can move, whether anything can block and whether the piece can be taken.'],
   ['back', 'Back-rank mates', 'A king tucked behind its own pawns has no way off the last row. Look for a rook or queen that can land there.'],
   ['fork', 'Forks', 'One piece attacks two things at once. Knights are the best at it, so look for squares where one hits the king and something else.'],
-  ['pin', 'Pins and skewers', 'Look for two enemy pieces on one line. In a pin the front piece can’t safely move. In a skewer it must move, and the one behind falls.'],
+  ['pin', 'Pins', 'A pinned piece can’t move, because something bigger stands behind it. It can’t defend anything either, so attack it, or take what it only seems to guard.'],
   ['disc', 'Discovered attacks', 'Find your bishop, rook or queen with one of your own pieces in its way. Moving that piece with a threat makes two threats at once.'],
   ['mate2', 'Checkmate in 2', 'Start with checks, because they leave the fewest replies. Work out the king’s only answer, then look for the mate.'],
   ['mate3', 'Checkmate in 3', 'Checks and captures first, one forced reply at a time. Follow the king and take away its last squares.'],
 ];
-const LEVEL_NAMES = ['All levels', 'Easy', 'Medium', 'Hard'];
+THEMES.splice(6, 0, ['open', 'Opening tactics', 'Traps and slips from the first moves. Check whether each new move leaves something loose, or opens a line to the king.'], ['end', 'Endgames', 'With few pieces left, look for checks that also hit something, and for a pawn that can run. Every move counts.']);
+THEMES.splice(5, 0, ['skewer', 'Skewers', 'Two enemy pieces on one line, with the bigger one in front. Attack it, and when it moves you take the one behind.']);
+{ const o = 'mate1 mate2 mate3 fork pin skewer disc open end back free'.split(' '); THEMES.sort((a, b) => o.indexOf(a[0]) - o.indexOf(b[0])); }
+const LEVEL_NAMES = ['All', 'Starter', 'Easy', 'Medium', 'Hard', 'Expert'], NEED = [0, 0, 60, 180, 400, 800]; // XP that unlocks each level
+const byId = new Map(PUZZLES.map(p => [p.id, p]));
+// One saved row holds the puzzle rating, XP and streak. Puzzles solved before there was XP count towards it.
+const stats = () => items.get('pstats') || { id: 'pstats', type: 'pstats', xp: Math.min(400, 5 * PUZZLES.filter(p => row(p)?.solved).length), r: 800, n: 0, clean: 0, h: [], min: 1, day: '', st: 0, best: 0, daily: '' };
+const levelOf = S => Math.max(S.min || 1, NEED.findLastIndex(x => S.xp >= x)), unlocked = () => levelOf(stats());
+const dayKey = (off = 0) => { const d = new Date(); d.setDate(d.getDate() + off); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+const streakNow = S => S.day === dayKey() || S.day === dayKey(-1) ? S.st : 0;
+const DAILY = PUZZLES.filter(p => !p.est && (p.lev === 2 || p.lev === 3)), daily = () => { const d = new Date(); return DAILY[(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5 * 37) % DAILY.length]; };
+function reward(kind) { // kind: clean, hint, retry (solved after a miss) or miss
+  const S = { ...stats() }, x = puz.x, p = byId.get(x.id), old = p && puz.seen, before = levelOf(S), g = { xp: 0, dr: 0 }; delete S.unsent;
+  if (kind !== 'miss') {
+    g.xp = kind === 'retry' ? 3 : !p ? 10 : old ? 5 : p.lev * (kind === 'clean' ? 10 : 5);
+    if (puz.daily && S.daily !== dayKey()) { S.daily = dayKey(); if (kind !== 'retry') g.xp *= 2; }
+    if (S.day !== dayKey()) { S.st = S.day === dayKey(-1) ? S.st + 1 : 1; S.day = dayKey(); S.best = Math.max(S.best || 0, S.st); g.st = S.st; }
+  }
+  if (p && !old && kind !== 'retry') { // the first try at a puzzle moves your rating, the way a game against it would
+    const e = 1 / (1 + 10 ** ((p.r - S.r) / 400)), want = { clean: 1, hint: .5, miss: 0 }[kind]; g.dr = Math.round((S.n < 15 ? 48 : 24) * (want - e));
+    S.r = Math.max(100, S.r + g.dr); S.n++; S.clean += kind === 'clean'; S.h = [...S.h, S.r].slice(-30); S.dr = g.dr;
+  }
+  S.xp += g.xp; put(S); if (levelOf(S) > before) g.up = levelOf(S); puz.gain = g; return g;
+}
+const gained = g => [g.up && `Level ${g.up} unlocked: ${LEVEL_NAMES[g.up]}!`, [g.xp && `+${g.xp} XP`, g.dr && `Rating ${g.dr > 0 ? '+' : ''}${g.dr}`, g.st > 1 && `${g.st} days in a row`].filter(Boolean).join('  ·  ')].filter(Boolean).join('\n');
 let pset = null, plevel = 0, streak = 0;
 try { pset = localStorage.getItem('chess-coach-pset'); plevel = +localStorage.getItem('chess-coach-plevel') || 0; } catch {}
 if (!['mix', 'mine', ...THEMES.map(t => t[0])].includes(pset)) pset = null;
 const mistakes = () => [...items.values()].filter(x => x.type === 'mistake' && !x.starter);
 const row = p => items.get('t' + p.id);
-const tactics = (k, v = 0) => PUZZLES.filter(p => (k === 'mix' || p.k === k) && (!v || p.lev === v));
+const tactics = (k, v = 0) => PUZZLES.filter(p => (k === 'mix' || p.k === k) && (!v || p.lev === v)), playable = (k, v = 0) => { const u = unlocked(); return tactics(k, v).filter(p => p.lev <= u); };
 const isDue = x => x && x.due <= Date.now();
 function pickPuzzle(any) {
   const not = x => x.id !== puz?.x.id;
   if (pset === 'mine') { const all = mistakes().sort((a, b) => a.due - b.due || b.at - a.at), d = all.filter(isDue), l = d.length ? d : any ? all : []; return l.find(not) || l[0]; }
-  const all = tactics(pset, plevel), again = all.filter(p => isDue(row(p))).filter(not), fresh = all.filter(p => !row(p)).filter(not).sort((a, b) => a.lev - b.lev || (a.id < b.id ? -1 : 1));
+  const R = stats().r, all = playable(pset, plevel), again = all.filter(p => isDue(row(p))).filter(not), fresh = all.filter(p => !row(p)).filter(not).sort((a, b) => Math.abs(a.r - R) - Math.abs(b.r - R) || (a.id < b.id ? -1 : 1)); // the closest to your rating first
   // Mostly new puzzles, with old ones that are due mixed in
   if (again.length && (!fresh.length || Math.random() < .4)) return again.sort((a, b) => row(a).due - row(b).due)[0];
   return fresh[0] || (any ? all.filter(not)[Math.random() * (all.length - 1) | 0] || all[0] : null);
@@ -373,36 +398,40 @@ function pickPuzzle(any) {
 function nextPuzzle(any) {
   gen++; pset ??= mistakes().some(isDue) ? 'mine' : 'mix'; const x = pickPuzzle(any); puz = null;
   if (!x) {
-    const none = pset === 'mine' ? !mistakes().length : !tactics(pset, plevel).length;
-    say(none ? 'Nothing here yet' : 'All caught up', none ? (pset === 'mine' ? 'Play or review a game, and your mistakes will turn into puzzles here.' : 'There are no puzzles of this kind at this level. Choose another level.') : 'Nothing is due here right now. Puzzles you miss come back after ten minutes. Solved ones return after a day, then three, then a week, so the patterns stick.',
+    const none = pset === 'mine' ? !mistakes().length : !playable(pset, plevel).length, first = pset === 'mine' ? 0 : Math.min(...tactics(pset, plevel).map(p => p.lev)), lock = none && first > unlocked() && isFinite(first);
+    say(lock ? `Unlocks at level ${first}` : none ? 'Nothing here yet' : 'All caught up', lock ? `Earn ${NEED[first] - stats().xp} more XP and these puzzles open up. Every puzzle you solve counts.` : none ? (pset === 'mine' ? 'Play or review a game, and your mistakes will turn into puzzles here.' : 'There are no puzzles of this kind at this level. Choose another level.') : 'Nothing is due here right now. Puzzles you miss come back after ten minutes. Solved ones return after a day, then three, then a week, so the patterns stick.',
       [...(none ? [] : [['Practise anyway', () => nextPuzzle(true)]]), pset === 'mix' ? ['Play a game', () => open('play'), true] : ['Mixed puzzles', () => choose('mix'), true]]);
     show({ fen: START, side: 'w' }); return lists();
   }
-  puz = { x, fen: x.fen, i: 0, line: x.line?.split(' '), last: x.last && [x.last.slice(0, 2), x.last.slice(2)] };
+  serve(x);
+}
+function serve(x, isDaily) {
+  puz = { x, daily: isDaily, seen: !!row(x)?.tries, fen: x.fen, i: 0, line: x.line?.split(' '), last: x.last && [x.last.slice(0, 2), x.last.slice(2)] };
   prompt(); render(); lists();
 }
 const goal = () => { const n = puz.x.k?.match(/mate(\d)/)?.[1] || (puz.x.k === 'back' ? (puz.line.length + 1) / 2 : 0); return n ? n - puz.i / 2 : 0; };
+function startDaily() { gen++; pset = 'mix'; serve(daily(), true); if (phone.matches) scrollTo({ top: 0, behavior: 'smooth' }); }
 function prompt(lead = '') {
   const x = puz.x, w = turn(puz.fen) === 'w' ? 'White' : 'Black', n = goal();
   const task = !x.line ? `You played ${x.played} here. Find a better move.` : pset === 'mix' && !lead ? (n ? `Checkmate in ${n}.` : 'Find the move that wins material.') : n ? `Checkmate in ${n}.` : 'Find the winning move.';
-  say(lead || w + ' to move', task, [['Hint', hintPuzzle], ['Show me', showPuzzle]]);
+  say(lead || w + ' to move', (puz.daily && !lead ? 'Today’s puzzle, for double XP. ' : '') + task, [['Hint', hintPuzzle], ['Show solution', showPuzzle]]);
 }
 async function best() { if (puz.line) return puz.line[puz.i]; const my = gen, a = await analyse(puz.fen, 600); return my === gen && a ? a.lines[0].pv[0] : null; }
 async function hintPuzzle() {
   const u = await best(); if (!u) return; puz.helped = true; const t = THEMES.find(t => t[0] === puz.x.k);
-  say('Hint', `Look at your ${NAME[new Chess(puz.fen).get(u.slice(0, 2)).type]} on ${u.slice(0, 2)}.${t ? ' The idea: ' + t[1].toLowerCase() + '.' : ''}`, [['Show me', showPuzzle]]); render([], u.slice(0, 2));
+  say('Hint', `Look at your ${NAME[new Chess(puz.fen).get(u.slice(0, 2)).type]} on ${u.slice(0, 2)}.${t ? ' The idea: ' + t[1].toLowerCase() + '.' : ''}`, [['Show solution', showPuzzle]]); render([], u.slice(0, 2));
 }
 async function showPuzzle() {
-  const u = await best(); if (!u) return; grade(false); puz.busy = true; puz.view = puz.fen; const line = puz.line ? sanLine(puz.fen, puz.line.slice(puz.i)) : sanLine(puz.fen, (await analyse(puz.fen, 600)).lines[0].pv, 5);
-  say('The move is ' + line[0], (puz.x.note && !puz.i ? puz.x.note + ' ' : '') + (line.length > 1 ? 'The line runs: ' + line.join(' ') : ''), [['Next', () => nextPuzzle(true), true]]); render([[u, BLUE]]);
+  const u = await best(); if (!u) return; puz.shown = true; grade(false); lists(); puz.busy = true; puz.view = puz.fen; const line = puz.line ? sanLine(puz.fen, puz.line.slice(puz.i)) : sanLine(puz.fen, (await analyse(puz.fen, 600)).lines[0].pv, 5);
+  say('The move is ' + line[0], (puz.x.note && !puz.i ? puz.x.note + ' ' : '') + (line.length > 1 ? 'The line runs: ' + line.join(' ') : ''), [['Next puzzle', () => nextPuzzle(true), true]]); render([[u, BLUE]]);
 }
 function grade(good) {
-  if (puz.graded) return; puz.graded = true; const clean = good && !puz.helped; streak = clean ? streak + 1 : 0;
+  if (puz.graded) { if (good && !puz.gain?.xp && !puz.shown) reward('retry'); return; } puz.graded = true; const clean = good && !puz.helped; reward(clean ? 'clean' : good ? 'hint' : 'miss'); streak = clean ? streak + 1 : 0;
   const x = puz.x, old = x.line ? row(x) || { id: 't' + x.id, type: 'tactic', k: x.k } : x, { unsent, ...o } = old, box = clean ? Math.min(3, (o.box || 0) + 1) : 0;
   put({ ...o, box, due: Date.now() + (good ? [1, 1, 3, 7][box] * 864e5 : 6e5), tries: (o.tries || 0) + 1, solved: (o.solved || 0) + (clean ? 1 : 0) });
 }
 function solved(m, text) {
-  grade(true); say(puz.x.line && streak > 2 ? `Solved, ${streak} in a row` : `${m.san} is right`, text, [['Next', () => nextPuzzle(true), true]], 'won'); render();
+  grade(true); text += (puz.x.o ? `\nIt comes from the ${puz.x.o}.` : '') + (puz.gain ? '\n' + gained(puz.gain) : ''); say(puz.x.line && streak > 2 ? `Solved, ${streak} in a row` : `${m.san} is right`, text, [['Next puzzle', () => nextPuzzle(true), true]], 'won'); render();
 }
 async function tryPuzzle(u) {
   const my = ++gen, still = () => my === gen, p = puz, x = p.x, m = new Chess(p.fen).move(mv(u)), n = goal(), mated = new Chess(m.after).isCheckmate();
@@ -412,33 +441,45 @@ async function tryPuzzle(u) {
     const r = new Chess(m.after).move(mv(p.line[p.i + 1])); p.i += 2; p.fen = r.after; p.view = null; p.busy = false; p.last = [r.from, r.to]; prompt(`They played ${r.san}`); render();
   };
   if (p.line && (mated || u === p.line[p.i])) return mated || p.i >= p.line.length - 1 ? solved(m, x.note) : carryOn();
-  if (!ready) { p.view = null; p.busy = false; say('One moment', 'The engine is still loading. Try that move again shortly.', [['Show me', showPuzzle]]); return render(); }
+  if (!ready) { p.view = null; p.busy = false; say('One moment', 'The engine is still loading. Try that move again shortly.', [['Show solution', showPuzzle]]); return render(); }
   say('Checking ' + m.san); render();
   const r = await judge(p.fen, u, 600, still); if (!still() || !r) return;
-  const again = (t, text) => { say(t, text, [['Try again', () => { p.view = null; p.busy = false; p.last = null; prompt('Try again'); render(); }, true], ['Show me', showPuzzle]]); };
+  const again = (t, text) => { say(t, text, [['Try again', () => { p.view = null; p.busy = false; p.last = null; prompt('Try again'); render(); }, true], ['Show solution', showPuzzle]]); };
   if (n) {
     const b = new Chess(m.after).isGameOver() ? null : (await analyse(m.after, 600, still)); if (!still()) return; const d = b?.lines[0].mate;
     if (d < 0 && -d <= n - 1) { p.line = [...p.line.slice(0, p.i), u, ...b.lines[0].pv]; return carryOn(); }
     if (r.loss < 5) { again(`${m.san} wins too`, `But there is a quicker way: checkmate in ${n}.`); return render(); }
   } else if (r.loss < 5) return solved(m, x.line && u !== p.line[p.i] ? 'Not the main solution, but just as good. ' + r.why : r.why);
-  grade(false); again(`Not ${m.san}`, r.tag.startsWith('Missed') || r.why.includes(r.bestSan) ? 'There is something much better here. Look at checks first, then captures, then threats.' : r.why); render(r.reply ? [[r.reply, DARK]] : []);
+  grade(false); lists(); again(`Not ${m.san}`, r.tag.startsWith('Missed') || r.why.includes(r.bestSan) ? 'There is something much better here. Look at checks first, then captures, then threats.' : r.why); render(r.reply ? [[r.reply, DARK]] : []);
 }
 function choose(k, v = plevel) {
   pset = k; plevel = v; try { localStorage.setItem('chess-coach-pset', k); localStorage.setItem('chess-coach-plevel', v); } catch {}
-  puz = null; nextPuzzle();
+  puz = null; nextPuzzle(); if (phone.matches) scrollTo({ top: 0, behavior: 'smooth' });
 }
 const won = k => tactics(k).filter(p => row(p)?.solved).length;
-const CLR = { green: '#2e9e5b', gold: '#f2b705', red: '#d93a32', violet: '#8b4fd1', blue: '#2f7fd6' };
-const LOOK = { mix: ['kn', 'gold'], mine: ['pp', 'red'], free: ['pp', 'green'], mate1: ['pk', 'violet'], back: ['pr', 'red'], fork: ['kn', 'gold'], pin: ['pb', 'blue'], disc: ['pb', 'green'], mate2: ['pq', 'violet'], mate3: ['pq', 'red'] };
+const CLR = { teal: '#16c2b5', green: '#2e9e5b', gold: '#f2b705', red: '#d93a32', violet: '#8b4fd1', blue: '#2f7fd6' };
+const LOOK = { mix: ['kn', 'teal'], mine: ['pp', 'red'], free: ['pp', 'teal'], mate1: ['pk', 'teal'], back: ['pr', 'teal'], fork: ['kn', 'teal'], pin: ['pb', 'teal'], skewer: ['pr', 'teal'], disc: ['pb', 'teal'], open: ['pp', 'teal'], end: ['pk', 'teal'], mate2: ['pq', 'teal'], mate3: ['pq', 'teal'] };
 const pic = p => `<svg class="pic" aria-hidden="true"><use href="#${p}"/></svg>`;
 function practicePanel(O) {
   const foc = document.activeElement?.closest?.('#t-practice') && document.activeElement.dataset, ms = mistakes(), tip = THEMES.find(t => t[0] === pset);
   const card = (k, name, done, all) => `<button class="tile" data-set="${k}" aria-pressed="${k === pset}" style="--c:${CLR[LOOK[k][1]]};--w:${all ? done / all * 100 : 0}%"><b>${name}</b><span>${done} of ${all}</span><i></i>${pic(LOOK[k][0])}</button>`;
-  $('t-practice').innerHTML = (tip ? `<div class="tip"><h2>How to spot them</h2><p>${tip[2]}</p></div>` : '')
-    + (pset === 'mine' ? '' : `<div class="seg levels" role="group" aria-label="Difficulty">${LEVEL_NAMES.map((n, i) => `<button data-lv="${i}" aria-pressed="${i === plevel}">${n}</button>`).join('')}</div>`)
+  const S = stats(), L = levelOf(S), top = L >= 5, from = NEED[L], pctX = top ? 100 : Math.max(0, Math.min(100, (S.xp - from) / (NEED[L + 1] - from) * 100)), P = puz && byId.get(puz.x.id), got = S.daily === dayKey(), first = !S.n;
+  const li = (a, b) => `<div><dt>${a}</dt><dd>${b}</dd></div>`;
+  $('t-practice').innerHTML = `<div class="pan stats"><h2>Your stats</h2><div class="xp"><b>Level ${L}: ${LEVEL_NAMES[L]}</b><span>${top ? `${S.xp} XP` : `${S.xp} of ${NEED[L + 1]} XP`}</span><i style="--w:${pctX}%"></i></div>
+<dl class="nums3">${li('Rating', `${S.r}${S.dr ? `<small class="${S.dr > 0 ? 'up' : 'down'}">${S.dr > 0 ? '+' : ''}${S.dr}</small>` : ''}`)}${li('First try', S.n ? Math.round(S.clean / S.n * 100) + '%' : '–')}${li('Day streak', streakNow(S))}</dl>${S.h.length > 1 ? '<svg id="rate" role="img"></svg>' : ''}
+${first ? `<div class="begin"><p>How well do you play? This sets your first rating.</p><div class="seg" role="group" aria-label="How well do you play?">${[['New', 1, 700], ['Some', 2, 1050], ['Good', 3, 1350], ['Strong', 4, 1650]].map(([n, l, x]) => `<button type="button" data-begin="${l},${x}" aria-pressed="${S.min === l && S.r === x}">${n}</button>`).join('')}</div></div>` : ''}
+<button class="daily${got ? '' : ' main'}" data-daily>${got ? 'Today’s puzzle is done. Try it again' : 'Today’s puzzle: double XP'}</button></div>`
+    + (P ? `<div class="pan info"><h2>Puzzle info</h2><dl>${li('Rating', P.est ? `about ${P.r}` : P.r)}${li('Difficulty', LEVEL_NAMES[P.lev])}${li('Theme', pset === 'mix' && !puz.graded ? 'Hidden until you try' : THEMES.find(t => t[0] === P.k)[1])}${P.n ? li('Played on Lichess', P.n.toLocaleString() + ' times') : ''}</dl></div>` : '')
+    + (tip ? `<div class="tip"><h2>How to spot them</h2><p>${tip[2]}</p></div>` : '')
+    + (pset === 'mine' ? '' : `<h2>Difficulty</h2><div class="seg levels" role="group" aria-label="Difficulty">${LEVEL_NAMES.map((n, i) => `<button data-lv="${i}" aria-pressed="${i === plevel}"${i > L ? ` disabled aria-label="${n}, unlocks at ${NEED[i]} XP"` : ''}>${n}${i > L ? `<small>${NEED[i]} XP</small>` : ''}</button>`).join('')}</div>`)
     + `<h2>Choose your puzzles</h2><div class="tiles">${card('mix', 'Mixed puzzles', won('mix'), PUZZLES.length)}${card('mine', 'Your mistakes', ms.filter(x => x.solved || x.box).length, ms.length)}${THEMES.map(([k, n]) => card(k, n, won(k), tactics(k).length)).join('')}</div>`
     + (O.due ? `<p class="pan">${O.due === 1 ? 'One opening line is' : O.due + ' opening lines are'} due for review. <button data-due>Review openings</button></p>` : '');
-  if (foc) $('t-practice').querySelector(foc.set ? `[data-set=${foc.set}]` : foc.lv ? `[data-lv="${foc.lv}"]` : 'nothing')?.focus({ preventScroll: true });
+  rateLine(S.h); if (foc) $('t-practice').querySelector(foc.set ? `[data-set=${foc.set}]` : foc.lv ? `[data-lv="${foc.lv}"]` : 'nothing')?.focus({ preventScroll: true });
+}
+function rateLine(h) {
+  const s = $('rate'), W = s?.clientWidth; if (!W) return; const H = 96, lo = Math.floor((Math.min(...h) - 20) / 50) * 50, hi = Math.ceil((Math.max(...h) + 20) / 50) * 50, X = i => 42 + i / (h.length - 1) * (W - 50), Y = v => 8 + (hi - v) / (hi - lo) * (H - 18), pts = h.map((v, i) => `${X(i)},${Y(v)}`).join(' ');
+  s.setAttribute('aria-label', `Your puzzle rating, from ${h[0]} to ${h.at(-1)}`);
+  s.innerHTML = [lo, (lo + hi) / 2, hi].map(v => `<line x1="42" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="0" y="${Y(v) + 4}" font-size="12" fill="var(--mute)">${v}</text>`).join('') + `<polygon points="42,${Y(lo)} ${pts} ${X(h.length - 1)},${Y(lo)}" fill="var(--gold)" opacity=".18"/><polyline points="${pts}" fill="none" stroke="var(--gold)" stroke-width="2.5"/><circle cx="${X(h.length - 1)}" cy="${Y(h.at(-1))}" r="4" fill="var(--gold)"/>`;
 }
 function lists() {
   const n = mistakes().filter(isDue).length + PUZZLES.filter(p => isDue(row(p))).length; $('due').textContent = n ? `(${n})` : '';
@@ -447,17 +488,17 @@ function lists() {
   practicePanel(O);
   const tags = {}; ms.forEach(x => tags[x.tag] = (tags[x.tag] || 0) + (x.n || 1)); const T = Object.entries(tags).sort((a, b) => b[1] - a[1]), mx = T[0]?.[1];
   const last = gs.slice(-10), avg = last.length ? Math.round(last.reduce((s, x) => s + x.acc, 0) / last.length) + '%' : '–';
-  $('t-progress').innerHTML = `<h2>Your progress</h2><button class="rev" data-go="import">Review a game</button><div class="tiles nums">${[[gs.length, 'games checked', 'pp', 'green'], [avg, 'accuracy, last 10', 'kn', 'gold'], [ms.filter(x => x.box).length, 'mistakes solved', 'pr', 'red'], [won('mix'), 'puzzles solved', 'pq', 'violet']].map(([n, t, p, c]) => `<div class="tile" style="--c:${CLR[c]}"><b>${n}</b><span>${t}</span>${pic(p)}</div>`).join('')}</div><div class="col">`
+  $('t-progress').innerHTML = `<h2>Your progress</h2><button class="rev" data-go="import">Review a game</button><div class="tiles nums">${[[gs.length, 'games checked', 'pp', 'teal'], [avg, 'accuracy, last 10', 'kn', 'teal'], [ms.filter(x => x.box).length, 'mistakes solved', 'pr', 'teal'], [won('mix'), 'puzzles solved', 'pq', 'teal']].map(([n, t, p, c]) => `<div class="tile" style="--c:${CLR[c]}"><b>${n}</b><span>${t}</span>${pic(p)}</div>`).join('')}</div><div class="col">`
     + (T.length ? `<div class="pan"><h2>What goes wrong most</h2>${T.map(([t, k]) => `<div class="bar"><span>${esc(t)}</span><i style="--w:${+k / mx * 100}%"></i><span>${+k}</span></div>`).join('')}</div>` : '<div class="pan"><h2>What goes wrong most</h2><p>Finish a game and this will show your accuracy and the kinds of mistake you make most.</p><button class="main" data-go="play">Play a game</button></div>')
     + (last.length > 1 ? `<div class="pan"><h2>Accuracy by game</h2>${last.map(x => `<div class="bar"><span>${new Date(x.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}${x.imported ? ', reviewed' : ''}</span><i style="--w:${+x.acc}%;--b:${CLR[{ won: 'green', draw: 'gold', lost: 'red' }[tone(+x.acc)]]}"></i><span>${+x.acc}%</span></div>`).join('')}</div>` : '')
     + `<div class="pan"><h2>Openings ${O.mastery}% mastered</h2>${O.top.map(([n, k]) => `<div class="bar"><span>${esc(n)}</span><i style="--w:${k}%"></i><span>${k}%</span></div>`).join('') || '<p>Finish a lesson in Openings to start your score.</p><button class="main" data-go="openings">Choose an opening</button>'}</div>` + '</div><div class="col">'
-    + `<div class="pan"><h2>Tactics solved: ${won('mix')} of ${PUZZLES.length}</h2>${THEMES.map(([k, n]) => [n, won(k), tactics(k).length, LOOK[k]]).map(([n, a, b, l]) => `<div class="bar"><span><svg class="mini" aria-hidden="true" style="fill:${CLR[l[1]]}"><use href="#${l[0]}"/></svg>${n}</span><i style="--w:${a / b * 100}%;--b:${CLR[l[1]]}"></i><span>${a} of ${b}</span></div>`).join('')}</div>` + '</div>';
+    + `<div class="pan"><h2>Puzzles solved: ${won('mix')} of ${PUZZLES.length}</h2>${THEMES.map(([k, n]) => [n, won(k), tactics(k).length, LOOK[k]]).map(([n, a, b, l]) => `<div class="bar"><span><svg class="mini" aria-hidden="true" style="fill:${CLR[l[1]]}"><use href="#${l[0]}"/></svg>${n}</span><i style="--w:${a / b * 100}%;--b:${CLR[l[1]]}"></i><span>${a} of ${b}</span></div>`).join('')}</div>` + '</div>';
 }
 
 $('t-progress').onclick = e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); };
 $('t-practice').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.set) choose(b.dataset.set); else if (b.dataset.lv) choose(pset, +b.dataset.lv); else { open('openings'); op.reviewDue(); }
+  if ('daily' in b.dataset) startDaily(); else if (b.dataset.begin) { const [l, x] = b.dataset.begin.split(',').map(Number), { unsent, ...S } = stats(); put({ ...S, min: l, r: x }); plevel = 0; choose(pset); } else if (b.dataset.set) choose(b.dataset.set); else if (b.dataset.lv) choose(pset, +b.dataset.lv); else { open('openings'); op.reviewDue(); }
 };
 
 /* ---------- openings ---------- */
@@ -507,9 +548,9 @@ function home() {
   $('hGo').textContent = live ? 'Continue' : 'Play now'; $('hNew').hidden = !live;
   const b = new Chess(live ? f : 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1').board().flat(); if (live && side === 'b') b.reverse();
   $('hboard').innerHTML = b.map((p, i) => `<span class="${((i >> 3) + i) % 2 ? 'd' : ''}">${p ? `<span class="pc ${p.color}${p.type}"></span>` : ''}</span>`).join('');
-  $('hL').textContent = O.due ? `${O.due} to review` : `${L.name}: ${L.what.toLowerCase()}`; $('hP').textContent = `${won('mix')} of ${PUZZLES.length} solved`;
+  $('hL').textContent = O.due ? `${O.due} to review` : `${L.name}: ${L.what.toLowerCase()}`; const PS = stats(); $('hP').textContent = PS.daily === dayKey() ? `Rating ${PS.r}, level ${levelOf(PS)}` : 'Today’s puzzle is ready';
   $('hM').textContent = !mine.length ? 'They become puzzles here' : due ? `${due} to try again` : 'All caught up';
-  const nums = [gs.length && [Math.round(gs.reduce((s, x) => s + x.acc, 0) / gs.length) + '%', 'accuracy, last 10'], won('mix') && [won('mix'), 'puzzles solved'], O.mastery && [O.mastery + '%', 'openings mastered']].filter(Boolean);
+  const nums = [gs.length && [Math.round(gs.reduce((s, x) => s + x.acc, 0) / gs.length) + '%', 'accuracy, last 10'], won('mix') && [won('mix'), 'puzzles solved'], O.mastery && [O.mastery + '%', 'openings mastered'], PS.n && [PS.r, 'puzzle rating'], streakNow(PS) > 1 && [streakNow(PS), 'day streak']].filter(Boolean);
   $('hprog').hidden = !nums.length; $('hprog').innerHTML = `<h2>Your progress</h2><button class="strip">${nums.map(([a, t]) => `<span><b>${a}</b>${t}</span>`).join('')}<em>See all</em></button>`;
 }
 $('hGo').onclick = () => { if ($('hNew').hidden) { $('mode').value = 'me'; openNote(); newGame(); } else go('play'); };
@@ -518,7 +559,7 @@ $('hplay').onclick = e => { const b = e.target.closest('button'); if (b) { go('p
 $('hlearn').onclick = e => {
   const h = e.target.closest('button')?.dataset.h; if (!h) return;
   if (h === 'review') go('import'); else if (h === 'lesson') { go('openings'); if (op.stats().due) op.reviewDue(); else op.next(true); }
-  else { pset = h === 'mine' ? 'mine' : pset === 'mine' || !pset ? 'mix' : pset; go('practice'); }
+  else { pset = h === 'mine' ? 'mine' : pset === 'mine' || !pset ? 'mix' : pset; go('practice'); if (h === 'puzzles' && stats().daily !== dayKey()) startDaily(); }
 };
 $('hprog').onclick = e => { if (e.target.closest('button')) go('progress'); };
 
@@ -556,7 +597,7 @@ function start(d) {
   connect(() => { lists(); sync(); });
   load(n => { if (!ready && msg.t === 'Setting up the board') $('ctext').textContent = `Loading the chess engine: ${(n / 1048576).toFixed(1)} MB`; }).then(() => {
     ready = true;
-    if (tab === 'practice') { puz = null; nextPuzzle(); } else if (tab === 'play') { if (fresh || !g.moves.length) resume(); else render(); } else render();
+    if (tab === 'practice') { if (!puz?.line) { puz = null; nextPuzzle(); } } else if (tab === 'play') { if (fresh || !g.moves.length) resume(); else render(); } else render();
   }).catch(() => g.two || say('The engine didn’t start', 'Reload the page to try again. If it keeps failing, try another browser.'));
   window.claude?.use('sample').then(x => { sample = x; if (x && !$('coach').hidden && !g.two) $('ask').hidden = false; else if (x && tab === 'play') render(keepArrows, keepLook); }).catch(() => {});
 }
