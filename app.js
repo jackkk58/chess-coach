@@ -457,7 +457,7 @@ function choose(k, v = plevel) {
   puz = null; nextPuzzle(); if (phone.matches) scrollTo({ top: 0, behavior: 'smooth' });
 }
 const won = k => tactics(k).filter(p => row(p)?.solved).length;
-const CLR = { teal: '#16c2b5', green: '#2e9e5b', gold: '#f2b705', red: '#d93a32', violet: '#8b4fd1', blue: '#2f7fd6' };
+const CLR = { teal: '#be9ef4', green: '#2e9e5b', gold: '#f2b705', red: '#d93a32', violet: '#8b4fd1', blue: '#9460ed' };
 const LOOK = { mix: ['kn', 'teal'], mine: ['pp', 'red'], free: ['pp', 'teal'], mate1: ['pk', 'teal'], back: ['pr', 'teal'], fork: ['kn', 'teal'], pin: ['pb', 'teal'], skewer: ['pr', 'teal'], disc: ['pb', 'teal'], open: ['pp', 'teal'], end: ['pk', 'teal'], mate2: ['pq', 'teal'], mate3: ['pq', 'teal'] };
 const pic = p => `<svg class="pic" aria-hidden="true"><use href="#${p}"/></svg>`;
 function practicePanel(O) {

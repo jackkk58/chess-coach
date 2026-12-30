@@ -35,14 +35,14 @@ export function create(wrap, { pick, turned }) {
   gl.setPixelRatio(Math.min(devicePixelRatio, 2)); gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFShadowMap; gl.toneMapping = T.NeutralToneMapping;
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(28, 1, 1, 80);
   const pm = new T.PMREMGenerator(gl); scene.environment = pm.fromScene(new T.RoomEnvironment(), .04).texture; scene.environmentIntensity = .32; pm.dispose();
-  scene.add(new T.HemisphereLight(0xfff4ea, 0x18303f, .45));
+  scene.add(new T.HemisphereLight(0xfff4ea, 0x362259, .45));
   const sun = new T.DirectionalLight(0xffefd8, 2.1); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 4; sun.shadow.normalBias = .03;
   Object.assign(sun.shadow.camera, { left: -6.5, right: 6.5, top: 6.5, bottom: -6.5, near: 1, far: 30 }); scene.add(sun);
 
   /* The top of the board is one picture, redrawn when the position changes. */
   const pic = document.createElement('canvas'), PX = 128, W = 9.2; pic.width = pic.height = Math.round(W * PX);
   const g = pic.getContext('2d'), tex = new T.CanvasTexture(pic); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = gl.capabilities.getMaxAnisotropy();
-  const wood = new T.MeshStandardMaterial({ color: 0x0a2030, roughness: .45 });
+  const wood = new T.MeshStandardMaterial({ color: 0x240953, roughness: .45 });
   const base = new T.Mesh(new T.BoxGeometry(W, .4, W), [wood, wood, new T.MeshStandardMaterial({ map: tex, roughness: .6 }), wood, wood, wood]);
   base.position.y = -.2; base.receiveShadow = true; scene.add(base);
 
@@ -51,22 +51,22 @@ export function create(wrap, { pick, turned }) {
   const HOME = 1.0; let yaw = 0, wantYaw = 0, tilt = HOME; // yaw is measured from White's side, tilt up from the horizon
 
   function paint() {
-    const css = getComputedStyle(document.documentElement), li = css.getPropertyValue('--li') || '#9fb1c0', dk = css.getPropertyValue('--dk') || '#2f5673';
-    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0a2030'; g.fillRect(0, 0, pic.width, pic.height); g.scale(PX, PX); g.translate(W / 2, W / 2);
-    g.strokeStyle = '#1f6f7a'; g.lineWidth = .06; g.strokeRect(-4.04, -4.04, 8.08, 8.08);
+    const css = getComputedStyle(document.documentElement), li = css.getPropertyValue('--li') || '#b5aac7', dk = css.getPropertyValue('--dk') || '#613f9b';
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#240953'; g.fillRect(0, 0, pic.width, pic.height); g.scale(PX, PX); g.translate(W / 2, W / 2);
+    g.strokeStyle = '#7947d0'; g.lineWidth = .06; g.strokeRect(-4.04, -4.04, 8.08, 8.08);
     const ring = (x, z, c) => { g.strokeStyle = c; g.lineWidth = .09; g.strokeRect(x - .45, z - .45, .9, .9); };
     for (let i = 0; i < 64; i++) {
       const s = F[i % 8] + (8 - (i >> 3)), [x, z] = spot(s), d = (i + (i >> 3)) % 2;
-      g.fillStyle = s === v.sel ? '#16c2b5' : v.last?.includes(s) ? (d ? '#2b9296' : '#79cfc9') : d ? dk : li; g.fillRect(x - .5, z - .5, 1.003, 1.003);
-      if (s === v.sel) ring(x, z, '#eafffd'); if (s === v.look) ring(x, z, '#3ddc68'); if (s === v.check) ring(x, z, '#d3001f'); if (s === v.focus) ring(x, z, '#eafffd');
+      g.fillStyle = s === v.sel ? '#be9ef4' : v.last?.includes(s) ? (d ? '#9671d6' : '#c9b9e6') : d ? dk : li; g.fillRect(x - .5, z - .5, 1.003, 1.003);
+      if (s === v.sel) ring(x, z, '#fcfafe'); if (s === v.look) ring(x, z, '#3ddc68'); if (s === v.check) ring(x, z, '#d3001f'); if (s === v.focus) ring(x, z, '#fcfafe');
       const to = v.to?.find(t => t.to === s);
-      if (to) { g.beginPath(); g.arc(x, z, to.captured ? .43 : .15, 0, 7); g.fillStyle = g.strokeStyle = '#04161cb0'; g.lineWidth = .07; to.captured ? g.stroke() : g.fill(); }
+      if (to) { g.beginPath(); g.arc(x, z, to.captured ? .43 : .15, 0, 7); g.fillStyle = g.strokeStyle = '#180637b0'; g.lineWidth = .07; to.captured ? g.stroke() : g.fill(); }
     }
     for (const [u, c] of v.arrows || []) {
       const [x, y] = spot(u.slice(0, 2)), [X, Y] = spot(u.slice(2, 4)), a = Math.atan2(Y - y, X - x), n = Math.hypot(X - x, Y - y);
       g.save(); g.translate(x, y); g.rotate(a); g.globalAlpha = .9; g.fillStyle = c; g.fillRect(.36, -.09, n - .76, .18); g.beginPath(); g.moveTo(n - .02, 0); g.lineTo(n - .42, .25); g.lineTo(n - .42, -.25); g.fill(); g.restore();
     }
-    g.save(); if (side === 'b') g.rotate(Math.PI); g.fillStyle = '#93adbd'; g.font = '700 .3px "Inter",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.save(); if (side === 'b') g.rotate(Math.PI); g.fillStyle = '#b0a3c7'; g.font = '700 .3px "Inter",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (let i = 0; i < 8; i++) { g.fillText(F[side === 'b' ? 7 - i : i], i - 3.5, 4.31); g.fillText(side === 'b' ? i + 1 : 8 - i, -4.31, i - 3.5); }
     g.restore(); tex.needsUpdate = true;
   }

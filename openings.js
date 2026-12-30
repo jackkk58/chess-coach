@@ -330,7 +330,7 @@ $('lev').addEventListener('submit',e=>{e.preventDefault();const n=parseInt($('el
 $('recs').onclick=e=>{const b=e.target.closest('[data-r]');if(b){const v=me??0,o=recs(v)[+b.dataset.r];begin(o,v,todo(o,v))}};
 let dk='';for(let i=0;i<64;i++)if((i+(i>>3))%2)dk+=`M${i%8*45} ${(i>>3)*45}h45v45h-45z`;
 const SHOW={'italian-game':5,'ruy-lopez':5,'scotch-game':5,'vienna-game':5,'kings-gambit':3,'london-system':7,'queens-gambit':3,catalan:7,'english-opening':1,'sicilian-defence':2,'french-defence':4,'caro-kann':4,scandinavian:4,'petrov-defence':4,'slav-defence':4,'nimzo-indian':6,'kings-indian':10,grunfeld:6,...SHOW2,...SHOW3,...SHOW4,...SHOW5,...SHOW6};
-const mini=o=>{const b=o.lines[0].pos[SHOW[o.id]].b,f=o.side==='b';return`<svg class="mini" viewBox="0 0 360 360" aria-hidden="true"><path fill="#9fb1c0" d="M0 0h360v360H0z"/><path fill="#2f5673" d="${dk}"/>${b.map((p,i)=>{const v=f?63-i:i;return p==='.'?'':`<use href="#${col(p)}${p.toLowerCase()}" x="${v%8*45}" y="${(v>>3)*45}" width="45" height="45"/>`}).join('')}</svg>`};
+const mini=o=>{const b=o.lines[0].pos[SHOW[o.id]].b,f=o.side==='b';return`<svg class="mini" viewBox="0 0 360 360" aria-hidden="true"><path fill="#b5aac7" d="M0 0h360v360H0z"/><path fill="#613f9b" d="${dk}"/>${b.map((p,i)=>{const v=f?63-i:i;return p==='.'?'':`<use href="#${col(p)}${p.toLowerCase()}" x="${v%8*45}" y="${(v>>3)*45}" width="45" height="45"/>`}).join('')}</svg>`};
 for(const o of OPS)o.svg=mini(o);
 const plain=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g,'').replace(/defense/g,'defence').replace(/[^a-z0-9]+/g,' ').trim();
 function cards(){root.querySelectorAll('[data-f]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===filt));
